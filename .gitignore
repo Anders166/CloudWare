@@ -1,0 +1,38 @@
+# Environment configuration and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+**/.venv*/
+**/venv/
+*.egg-info/
+.pytest_cache/
+
+# Node and build output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+coverage/
+*.local
+
+# Local databases and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Editor and operating-system files
+.idea/
+.DS_Store
+Thumbs.db

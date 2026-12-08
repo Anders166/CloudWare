@@ -1,0 +1,102 @@
+# CloudWare
+
+Aplicación de comercio electrónico para CloudWare con catálogo de productos y servicios, carrito, checkout, pagos Wompi, gestión administrativa de pedidos y asistente virtual. El proyecto separa la interfaz React del API FastAPI.
+
+## Tecnologías
+
+- **Frontend:** React, Vite, React Router y Tailwind CSS.
+- **Backend:** Python, FastAPI, SQLAlchemy y Pydantic.
+- **Base de datos:** SQLite para desarrollo; SQLAlchemy permite configurar otro motor compatible.
+- **Pagos:** Wompi Checkout Web en ambiente Sandbox.
+
+## Estructura
+
+```text
+Backend/   API REST, modelos, rutas, migraciones y pruebas
+Frontend/  Aplicación React/Vite
+```
+
+La documentación detallada del API, el esquema de datos y la integración de pagos se encuentra en [Backend/README.md](Backend/README.md) y [Backend/DATABASE.md](Backend/DATABASE.md).
+
+## Requisitos
+
+- Node.js y npm.
+- Python 3.10 o posterior.
+- Git.
+
+## Instalación y ejecución en Windows
+
+Abre dos terminales desde la carpeta del proyecto.
+
+### Backend
+
+```powershell
+Set-Location Backend
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Edita `Backend/.env` y configura al menos `SECRET_KEY`. Para generar una clave de desarrollo:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Inicia FastAPI:
+
+```powershell
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+La documentación interactiva de Swagger estará en <http://127.0.0.1:8000/docs>.
+
+### Frontend
+
+```powershell
+Set-Location Frontend
+npm install
+Copy-Item .env.example .env.local
+npm run dev
+```
+
+Vite muestra la dirección local al iniciar (normalmente <http://localhost:5173>). `VITE_API_URL` debe apuntar al Backend, por defecto `http://127.0.0.1:8000`.
+
+## Variables de entorno
+
+Las plantillas sin credenciales están en `Backend/.env.example` y `Frontend/.env.example`. No subas los archivos `.env` ni `.env.local`.
+
+| Variable | Uso |
+|---|---|
+| `DATABASE_URL` | Conexión a la base de datos. Si está vacía, se usa SQLite local. |
+| `SECRET_KEY` | Secreto para firmar tokens de sesión; usa una clave robusta y privada. |
+| `ALGORITHM` | Algoritmo JWT; por defecto `HS256`. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Duración del token de acceso. |
+| `ADMIN_EMAIL` | Correo para habilitar el rol administrador configurado. |
+| `CORS_ORIGINS` | Orígenes del Frontend permitidos por el Backend. |
+| `SQL_ECHO` | Activa o desactiva el registro de consultas SQL. |
+| `WOMPI_ENVIRONMENT` | Ambiente de Wompi: `test` para Sandbox o `production`. |
+| `WOMPI_PUBLIC_KEY` | Llave pública Wompi correspondiente al ambiente. |
+| `WOMPI_PRIVATE_KEY` | Llave privada Wompi; mantener solo en el entorno del Backend. |
+| `WOMPI_INTEGRITY_SECRET` | Secreto de firma de integridad; no compartir ni publicar. |
+| `WOMPI_EVENTS_SECRET` | Secreto para validar webhooks; no compartir ni publicar. |
+| `FRONTEND_BASE_URL` | URL a la que Wompi retorna después del pago. |
+| `VITE_API_URL` | URL base del API consumida por React. |
+
+Para pagos Sandbox se necesitan credenciales de prueba de Wompi. No incluyas llaves reales en el código, en el Frontend ni en commits.
+
+## Verificaciones
+
+Desde `Backend`:
+
+```powershell
+python -m unittest -v test_chatbot test_orders test_database_schema test_payments
+```
+
+Desde `Frontend`:
+
+```powershell
+npm run lint
+npm run build
+```

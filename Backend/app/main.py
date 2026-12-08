@@ -1,0 +1,119 @@
+import os
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from .database import (
+    Base,
+    SessionLocal,
+    engine,
+    ensure_catalog_schema,
+    ensure_ecommerce_schema,
+    ensure_payment_order_schema,
+    ensure_role_permission_foreign_key,
+)
+from .models import Cliente, Permiso, Rol, RolPermiso, Usuario
+from .permissions import PERMISSIONS
+from .routes import admin, auth, catalogs, chatbot, orders, payments, usuarios
+
+
+Base.metadata.create_all(bind=engine)
+ensure_catalog_schema(engine)
+ensure_payment_order_schema(engine)
+ensure_ecommerce_schema(engine)
+
+
+def ensure_permission_catalog() -> None:
+    with SessionLocal() as db:
+        catalog = {
+            permiso.codigo: permiso.descripcion
+            for permiso in db.query(Permiso).all()
+        }
+        for codigo, descripcion in PERMISSIONS.items():
+            catalog.setdefault(codigo, descripcion)
+        for (codigo,) in db.query(RolPermiso.permiso).distinct().all():
+            catalog.setdefault(codigo, "Permiso existente conservado durante la migración")
+        for codigo, descripcion in catalog.items():
+            if db.query(Permiso.codigo).filter(Permiso.codigo == codigo).first() is None:
+                db.add(Permiso(codigo=codigo, descripcion=descripcion))
+        db.commit()
+
+
+def ensure_default_roles() -> None:
+    default_roles = {
+        "administrador": "Acceso administrativo completo",
+        "empleado": "Rol para el personal de la organización",
+        "cliente": "Rol predeterminado para clientes registrados",
+    }
+    with SessionLocal() as db:
+        existing_names = {
+            nombre.casefold()
+            for (nombre,) in db.query(Rol.nombre).all()
+        }
+        for nombre, descripcion in default_roles.items():
+            if nombre not in existing_names:
+                db.add(Rol(nombre=nombre, descripcion=descripcion, estado="activo"))
+        db.commit()
+
+
+def ensure_customer_profiles() -> None:
+    with SessionLocal() as db:
+        customer_user_ids = (
+            db.query(Usuario.id_usuario)
+            .join(Rol, Rol.id_rol == Usuario.id_rol)
+            .filter(Rol.nombre.ilike("cliente"))
+            .all()
+        )
+        existing_ids = {
+            id_usuario
+            for (id_usuario,) in db.query(Cliente.id_usuario).all()
+        }
+        db.add_all(
+            Cliente(id_usuario=id_usuario)
+            for (id_usuario,) in customer_user_ids
+            if id_usuario not in existing_ids
+        )
+        db.commit()
+
+
+ensure_permission_catalog()
+ensure_role_permission_foreign_key()
+ensure_default_roles()
+ensure_customer_profiles()
+
+app= FastAPI(
+    title="API proyecto React",
+    version= "1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,https://localhost:5173",
+        ).split(",")
+        if origin.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(
+    usuarios.router
+)
+app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(catalogs.router)
+app.include_router(catalogs.public_router)
+app.include_router(chatbot.router)
+app.include_router(payments.router)
+app.include_router(orders.router)
+
+@app.get("/")
+def inicio():
+    return {
+        "success":True,
+        "message": "API funcionando correctamente"
+    }
