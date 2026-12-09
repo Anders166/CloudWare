@@ -6,7 +6,6 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
-    Enum,
     Text,
     DateTime,
     TIMESTAMP,
@@ -23,7 +22,7 @@ class Rol (Base):
     id_rol = Column(Integer, primary_key=True, index=True, autoincrement=True)
     nombre= Column(String(50), unique=True, nullable=False)
     descripcion = Column(String(255), nullable=True)
-    estado = Column(Enum("activo","inactivo"),default="activo")
+    estado = Column(String(20), default="activo")
     fecha_creacion = Column(TIMESTAMP, nullable=True)
 
 
@@ -53,14 +52,14 @@ class Usuario(Base):
     id_rol = Column(Integer, ForeignKey("roles.id_rol"), nullable=False)
     nombres = Column(String(100), nullable=False)
     apellidos = Column(String(100), nullable=False)
-    tipo_documento = Column(Enum("CC", "CE", "TI", "PASAPORTE", "NIT"), nullable=False)
+    tipo_documento = Column(String(20), nullable=False)
     numero_documento = Column(String(30),unique=True, nullable=False)
     direccion = Column(String(200), nullable=True)
     telefono = Column(String(30), nullable=True)
     email = Column(String(150), unique=True, nullable=False)
     password = Column(String(255), nullable=False)
     foto = Column(String(255), nullable=True)
-    estado = Column(Enum("activo", "inactivo", "bloqueado"), default="activo", nullable=False)
+    estado = Column(String(20), default="activo", nullable=False)
     ultimo_acceso = Column(DateTime, nullable=True)
     fecha_registro = Column (TIMESTAMP, nullable=True)
     fecha_actualizacion = Column (TIMESTAMP, nullable=True)

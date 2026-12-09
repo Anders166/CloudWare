@@ -2,7 +2,7 @@ import unittest
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import create_engine, event, inspect
+from sqlalchemy import create_engine, create_mock_engine, event, inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -85,6 +85,22 @@ class DatabaseSchemaTests(unittest.TestCase):
             normalize_database_url("sqlite:///./app.db"),
             "sqlite:///./app.db",
         )
+
+    def test_postgres_metadata_avoids_native_enum_types(self):
+        statements = []
+        engine = create_mock_engine(
+            "postgresql+psycopg://",
+            lambda statement, *args, **kwargs: statements.append(str(statement)),
+        )
+
+        Base.metadata.create_all(engine)
+
+        enum_statements = [
+            statement
+            for statement in statements
+            if statement.startswith("CREATE TYPE ")
+        ]
+        self.assertEqual(enum_statements, [])
 
     def test_schema_has_business_and_access_control_tables(self):
         tables = set(inspect(self.engine).get_table_names())
