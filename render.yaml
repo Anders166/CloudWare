@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: cloudware-anders166-20261208-api
+    runtime: python
+    rootDir: Backend
+    region: oregon
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cloudware-demo-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENVIRONMENT
+        value: production
+      - key: FRONTEND_BASE_URL
+        value: https://cloudware-anders166-20261208-web.onrender.com
+      - key: CORS_ORIGINS
+        value: https://cloudware-anders166-20261208-web.onrender.com
+      - key: WOMPI_ENVIRONMENT
+        value: test
+      - key: SQL_ECHO
+        value: "false"
+
+  - type: web
+    name: cloudware-anders166-20261208-web
+    runtime: static
+    rootDir: Frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://cloudware-anders166-20261208-api.onrender.com
+
+databases:
+  - name: cloudware-anders166-20261208-db
+    databaseName: cloudware_demo
+    user: cloudware_demo
+    region: oregon
+    plan: free
+    ipAllowList: []

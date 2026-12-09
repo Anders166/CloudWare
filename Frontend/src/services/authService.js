@@ -1,4 +1,9 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+const configuredApiBaseUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API_BASE_URL = (
+  configuredApiBaseUrl.startsWith("http")
+    ? configuredApiBaseUrl
+    : `https://${configuredApiBaseUrl}`
+).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   constructor(status, message) {

@@ -86,6 +86,12 @@ Las plantillas sin credenciales están en `Backend/.env.example` y `Frontend/.en
 
 Para pagos Sandbox se necesitan credenciales de prueba de Wompi. No incluyas llaves reales en el código, en el Frontend ni en commits.
 
+## Despliegue de prueba en Render
+
+El archivo `render.yaml` define un Blueprint con el frontend estático de Vite, el API FastAPI y una base de datos PostgreSQL, todos en el plan gratuito. Desde el dashboard de Render, conecta este repositorio y sincroniza el Blueprint para crear los servicios. Render completará `VITE_API_URL`, `FRONTEND_BASE_URL`, `CORS_ORIGINS`, `DATABASE_URL` y `SECRET_KEY` mediante referencias entre servicios o valores generados; no copies credenciales al repositorio.
+
+Esta configuración es solo para demostración: los servicios web gratuitos se suspenden tras 15 minutos sin tráfico y la base de datos PostgreSQL gratuita expira a los 30 días; el límite gratuito de almacenamiento de la base es 1 GB. No almacenes información real de clientes ni pedidos. Para producción, cambia a una base persistente de pago, configura un dominio y credenciales de correo y Wompi Sandbox/producción de forma segura, y provisiona el acceso administrativo con un procedimiento verificado.
+
 ## Verificaciones
 
 Desde `Backend`:

@@ -12,6 +12,7 @@ from app.database import (
     ensure_ecommerce_schema,
     ensure_payment_order_schema,
     ensure_role_permission_foreign_key,
+    normalize_database_url,
 )
 from app.dependencies import require_permission
 from app.models import (
@@ -70,6 +71,20 @@ class DatabaseSchemaTests(unittest.TestCase):
     def tearDown(self):
         self.session.close()
         self.engine.dispose()
+
+    def test_normalize_postgres_urls_for_psycopg(self):
+        self.assertEqual(
+            normalize_database_url("postgres://user:pass@host/db"),
+            "postgresql+psycopg://user:pass@host/db",
+        )
+        self.assertEqual(
+            normalize_database_url("postgresql://user:pass@host/db"),
+            "postgresql+psycopg://user:pass@host/db",
+        )
+        self.assertEqual(
+            normalize_database_url("sqlite:///./app.db"),
+            "sqlite:///./app.db",
+        )
 
     def test_schema_has_business_and_access_control_tables(self):
         tables = set(inspect(self.engine).get_table_names())

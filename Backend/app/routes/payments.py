@@ -141,16 +141,20 @@ def load_wompi_settings(*, require: set[str]) -> WompiSettings:
             detail="El ambiente de pagos Wompi no está configurado correctamente.",
         )
 
+    frontend_base_url = os.getenv(
+        "FRONTEND_BASE_URL",
+        "http://localhost:5173",
+    ).strip().rstrip("/")
+    if frontend_base_url and not frontend_base_url.startswith(("http://", "https://")):
+        frontend_base_url = f"https://{frontend_base_url}"
+
     settings = WompiSettings(
         environment=environment,
         public_key=os.getenv("WOMPI_PUBLIC_KEY", "").strip(),
         private_key=os.getenv("WOMPI_PRIVATE_KEY", "").strip(),
         integrity_secret=os.getenv("WOMPI_INTEGRITY_SECRET", "").strip(),
         events_secret=os.getenv("WOMPI_EVENTS_SECRET", "").strip(),
-        frontend_base_url=os.getenv(
-            "FRONTEND_BASE_URL",
-            "http://localhost:5173",
-        ).strip().rstrip("/"),
+        frontend_base_url=frontend_base_url,
     )
     prefixes = {
         "test": {
