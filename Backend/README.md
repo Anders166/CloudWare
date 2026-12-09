@@ -74,7 +74,9 @@ Productos y servicios guardan categoría, URL de imagen HTTPS y características
 
 El módulo de clientes también registra una cuenta, crea su perfil y persiste la aceptación de tratamiento de datos. Servicios, productos y clientes admiten estados activos e inactivos. Las eliminaciones requieren confirmación en la interfaz; el servidor aplica las restricciones de integridad correspondientes.
 
-Autenticación: `POST /auth/login`, `POST /auth/register`, `POST /auth/recover-password` y `GET /auth/me`. La recuperación de contraseña responde `501` hasta configurar un proveedor de correo y un flujo de tokens de recuperación.
+Autenticación: `POST /auth/login`, `POST /auth/register`, `POST /auth/recover-password`, `POST /auth/reset-password` y `GET /auth/me`. Para habilitar la recuperación, configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` y `SMTP_USE_TLS` en el entorno privado del Backend. La API envía enlaces de un solo uso con expiración de 30 minutos; los tokens se almacenan como hashes.
+
+El rol `administrador` se crea automáticamente y recibe todos los permisos. Para asignarlo a una cuenta, registra primero la cuenta y configura `ADMIN_EMAIL` con su correo en el entorno del Backend. El rol se asigna al iniciar sesión; protege esta variable y limita su valor a una cuenta de confianza.
 
 ## Pagos electrónicos con Wompi
 
@@ -111,6 +113,7 @@ Ejecuta las pruebas del esquema, operaciones CRUD y pagos desde `Backend`:
 python -m unittest -v test_database_schema
 python -m unittest -v test_payments
 python -m unittest -v test_orders
+python -m unittest -v test_auth
 ```
 
 Consulta el MER y las restricciones en [DATABASE.md](./DATABASE.md).

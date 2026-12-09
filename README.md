@@ -76,6 +76,10 @@ Las plantillas sin credenciales están en `Backend/.env.example` y `Frontend/.en
 | `ADMIN_EMAIL` | Correo para habilitar el rol administrador configurado. |
 | `CORS_ORIGINS` | Orígenes del Frontend permitidos por el Backend. |
 | `SQL_ECHO` | Activa o desactiva el registro de consultas SQL. |
+| `SMTP_HOST`, `SMTP_PORT` | Servidor y puerto SMTP para enviar los enlaces de recuperación. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Credenciales SMTP del Backend; se configuran juntas y nunca en el Frontend. |
+| `SMTP_FROM_EMAIL` | Dirección remitente de los correos de recuperación. |
+| `SMTP_USE_TLS` | Usa STARTTLS en SMTP; habilitado por defecto. |
 | `WOMPI_ENVIRONMENT` | Ambiente de Wompi: `test` para Sandbox o `production`. |
 | `WOMPI_PUBLIC_KEY` | Llave pública Wompi correspondiente al ambiente. |
 | `WOMPI_PRIVATE_KEY` | Llave privada Wompi; mantener solo en el entorno del Backend. |
@@ -90,6 +94,8 @@ Para pagos Sandbox se necesitan credenciales de prueba de Wompi. No incluyas lla
 
 El archivo `render.yaml` define un Blueprint con el frontend estático de Vite, el API FastAPI y una base de datos PostgreSQL, todos en el plan gratuito. Desde el dashboard de Render, conecta este repositorio y sincroniza el Blueprint para crear los servicios. Render completará `VITE_API_URL`, `FRONTEND_BASE_URL`, `CORS_ORIGINS`, `DATABASE_URL` y `SECRET_KEY` mediante referencias entre servicios o valores generados; no copies credenciales al repositorio.
 
+El rol `administrador` se crea automáticamente y recibe todos los permisos. Para habilitar una cuenta de confianza, regístrala y configura `ADMIN_EMAIL` con ese correo en el servicio API de Render; la asignación del rol se realiza al iniciar sesión. Para recuperar contraseñas, configura en el mismo servicio `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` y `SMTP_FROM_EMAIL` (con `SMTP_USE_TLS=true`). Los enlaces son de un solo uso y expiran en 30 minutos. No guardes credenciales SMTP en Git ni en el servicio estático.
+
 Esta configuración es solo para demostración: los servicios web gratuitos se suspenden tras 15 minutos sin tráfico y la base de datos PostgreSQL gratuita expira a los 30 días; el límite gratuito de almacenamiento de la base es 1 GB. No almacenes información real de clientes ni pedidos. Para producción, cambia a una base persistente de pago, configura un dominio y credenciales de correo y Wompi Sandbox/producción de forma segura, y provisiona el acceso administrativo con un procedimiento verificado.
 
 ## Verificaciones
@@ -97,7 +103,7 @@ Esta configuración es solo para demostración: los servicios web gratuitos se s
 Desde `Backend`:
 
 ```powershell
-python -m unittest -v test_chatbot test_orders test_database_schema test_payments
+python -m unittest -v test_auth test_chatbot test_orders test_database_schema test_payments
 ```
 
 Desde `Frontend`:

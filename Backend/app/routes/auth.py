@@ -1,6 +1,10 @@
 import re
 import os
-from datetime import datetime, timezone
+import hashlib
+import logging
+import secrets
+import smtplib
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from unicodedata import category
 
@@ -21,13 +25,28 @@ from ..auth import (
     verify_password,
 )
 from ..database import get_db
-from ..models import AceptacionTratamientoDatos, Cliente, Rol, Usuario
+from ..email_service import (
+    EmailConfigurationError,
+    get_frontend_base_url,
+    get_smtp_settings,
+    send_password_recovery_email,
+)
+from ..models import (
+    AceptacionTratamientoDatos,
+    Cliente,
+    PasswordResetToken,
+    Rol,
+    Usuario,
+)
 from ..permissions import role_permissions
+from ..validation import validate_password
 
 
 router = APIRouter(prefix="/auth", tags=["autenticación"])
 bearer_scheme = HTTPBearer(auto_error=False)
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+logger = logging.getLogger(__name__)
+PASSWORD_RESET_TOKEN_MINUTES = 30
 
 
 class LoginRequest(BaseModel):
@@ -60,6 +79,16 @@ class PasswordRecoveryRequest(BaseModel):
         if not EMAIL_PATTERN.fullmatch(normalized):
             raise ValueError("Ingresa un correo electrónico válido.")
         return normalized
+
+
+class PasswordResetRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    password: str = Field(min_length=10, max_length=72)
+
+    @field_validator("password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return validate_password(value)
 
 
 class RegisterRequest(LoginRequest):
@@ -203,11 +232,138 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/recover-password")
-def recover_password(payload: PasswordRecoveryRequest):
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="El servicio de recuperación aún no está configurado. Contacta al equipo de soporte.",
+def recover_password(
+    payload: PasswordRecoveryRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        smtp_settings = get_smtp_settings()
+        frontend_base_url = get_frontend_base_url()
+    except EmailConfigurationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="El servicio de recuperación no está configurado.",
+        ) from error
+
+    user = db.query(Usuario).filter(
+        func.lower(Usuario.email) == payload.email,
+        Usuario.estado == "activo",
+    ).first()
+    if user is not None:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        recent_token = db.query(PasswordResetToken.id).filter(
+            PasswordResetToken.id_usuario == user.id_usuario,
+            PasswordResetToken.created_at > now - timedelta(seconds=60),
+        ).first()
+        if recent_token is not None:
+            return {
+                "message": (
+                    "Si el correo corresponde a una cuenta activa, recibirás instrucciones "
+                    "para recuperar tu contraseña."
+                )
+            }
+
+        raw_token = secrets.token_urlsafe(32)
+        token = PasswordResetToken(
+            id_usuario=user.id_usuario,
+            token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+            expires_at=now + timedelta(minutes=PASSWORD_RESET_TOKEN_MINUTES),
+            created_at=now,
+        )
+        db.add(token)
+        db.commit()
+        db.refresh(token)
+
+        reset_link = f"{frontend_base_url}/restablecer-contrasena#token={raw_token}"
+        try:
+            send_password_recovery_email(smtp_settings, user.email, reset_link)
+        except (OSError, smtplib.SMTPException):
+            logger.exception("No se pudo enviar el correo de recuperación.")
+            token.used_at = now
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="No fue posible enviar el correo de recuperación. Inténtalo más tarde.",
+            )
+
+        db.query(PasswordResetToken).filter(
+            PasswordResetToken.id_usuario == user.id_usuario,
+            PasswordResetToken.id != token.id,
+            PasswordResetToken.used_at.is_(None),
+        ).update({"used_at": now}, synchronize_session=False)
+        db.commit()
+
+    return {
+        "message": (
+            "Si el correo corresponde a una cuenta activa, recibirás instrucciones "
+            "para recuperar tu contraseña."
+        )
+    }
+
+
+@router.post("/reset-password")
+def reset_password(
+    payload: PasswordResetRequest,
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    reset_token = db.query(PasswordResetToken).filter(
+        PasswordResetToken.token_hash == token_hash,
+        PasswordResetToken.used_at.is_(None),
+        PasswordResetToken.expires_at > now,
+    ).with_for_update().first()
+    if reset_token is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El enlace de recuperación no es válido o ha expirado.",
+        )
+
+    user = db.query(Usuario).filter(
+        Usuario.id_usuario == reset_token.id_usuario,
+        Usuario.estado == "activo",
+    ).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El enlace de recuperación no es válido o ha expirado.",
+        )
+
+    personal_terms = re.findall(
+        r"[^\W_]+",
+        f"{user.nombres} {user.apellidos}",
+        re.UNICODE,
     )
+    if any(
+        term.casefold() in payload.password.casefold()
+        for term in personal_terms
+        if len(term) >= 2 and term.casefold() not in {"de", "la", "las", "los", "del"}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="La contraseña no puede incluir el nombre ni el apellido.",
+        )
+
+    updated = db.query(PasswordResetToken).filter(
+        PasswordResetToken.id == reset_token.id,
+        PasswordResetToken.used_at.is_(None),
+        PasswordResetToken.expires_at > now,
+    ).update({"used_at": now}, synchronize_session=False)
+    if updated != 1:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El enlace de recuperación no es válido o ha expirado.",
+        )
+
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.id_usuario == user.id_usuario,
+        PasswordResetToken.id != reset_token.id,
+        PasswordResetToken.used_at.is_(None),
+    ).update({"used_at": now}, synchronize_session=False)
+    user.password = hash_password(payload.password)
+    db.commit()
+    return {"message": "La contraseña se actualizó correctamente."}
 
 
 @router.post("/login")

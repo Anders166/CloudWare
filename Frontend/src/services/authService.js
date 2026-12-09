@@ -58,6 +58,13 @@ export function requestPasswordRecovery(email) {
   });
 }
 
+export function resetPassword(token, password) {
+  return apiRequest("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+}
+
 export function fetchCurrentUser(token) {
   return apiRequest("/auth/me", {
     headers: { Authorization: `Bearer ${token}` },
