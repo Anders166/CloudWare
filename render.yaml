@@ -21,6 +21,8 @@ services:
         value: https://cloudware-anders166-20261208-web.onrender.com
       - key: CORS_ORIGINS
         value: https://cloudware-anders166-20261208-web.onrender.com
+      - key: SMTP_HOST
+        value: smtp.gmail.com
       - key: WOMPI_ENVIRONMENT
         value: test
       - key: SQL_ECHO
