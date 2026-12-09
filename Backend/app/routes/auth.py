@@ -240,6 +240,7 @@ def recover_password(
         smtp_settings = get_smtp_settings()
         frontend_base_url = get_frontend_base_url()
     except EmailConfigurationError as error:
+        logger.warning("Configuración de recuperación inválida: %s", error)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="El servicio de recuperación no está configurado.",

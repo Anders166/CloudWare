@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import hash_password, verify_password
 from app.database import Base
-from app.email_service import SMTPSettings
+from app.email_service import EmailConfigurationError, SMTPSettings
 from app.models import PasswordResetToken, Rol, Usuario
 from app.routes.auth import (
     PasswordRecoveryRequest,
@@ -58,6 +58,28 @@ class PasswordRecoveryTests(unittest.TestCase):
     def tearDown(self):
         self.session.close()
         self.engine.dispose()
+
+    @patch("app.routes.auth.get_smtp_settings")
+    def test_recovery_logs_configuration_cause_without_exposing_it_to_user(
+        self,
+        get_smtp_settings,
+    ):
+        configuration_error = "SMTP_PORT debe ser un puerto válido."
+        get_smtp_settings.side_effect = EmailConfigurationError(configuration_error)
+
+        with self.assertLogs("app.routes.auth", level="WARNING") as captured_logs:
+            with self.assertRaises(HTTPException) as error:
+                recover_password(
+                    PasswordRecoveryRequest(email=self.user.email),
+                    self.session,
+                )
+
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertEqual(
+            error.exception.detail,
+            "El servicio de recuperación no está configurado.",
+        )
+        self.assertIn(configuration_error, captured_logs.output[0])
 
     @patch("app.routes.auth.send_password_recovery_email")
     @patch("app.routes.auth.get_smtp_settings")
