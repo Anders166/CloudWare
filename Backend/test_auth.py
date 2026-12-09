@@ -1,4 +1,5 @@
 import hashlib
+import os
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -10,7 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.auth import hash_password, verify_password
 from app.database import Base
-from app.email_service import EmailConfigurationError, SMTPSettings
+from app.email_service import (
+    EmailConfigurationError,
+    SMTPSettings,
+    get_smtp_settings,
+)
 from app.models import PasswordResetToken, Rol, Usuario
 from app.routes.auth import (
     PasswordRecoveryRequest,
@@ -58,6 +63,25 @@ class PasswordRecoveryTests(unittest.TestCase):
     def tearDown(self):
         self.session.close()
         self.engine.dispose()
+
+    def test_smtp_port_accepts_numeric_gmail_configuration(self):
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.gmail.com",
+                "SMTP_PORT": "587",
+                "SMTP_FROM_EMAIL": "cloudware@example.com",
+                "SMTP_USERNAME": "cloudware@example.com",
+                "SMTP_PASSWORD": "test-password",
+                "SMTP_USE_TLS": "true",
+                "ENVIRONMENT": "production",
+            },
+            clear=False,
+        ):
+            settings = get_smtp_settings()
+
+        self.assertEqual(settings.port, 587)
+        self.assertTrue(settings.use_tls)
 
     @patch("app.routes.auth.get_smtp_settings")
     def test_recovery_logs_configuration_cause_without_exposing_it_to_user(
