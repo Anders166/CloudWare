@@ -1,6 +1,6 @@
 # CloudWare
 
-Aplicación de comercio electrónico para CloudWare con catálogo de productos y servicios, carrito, checkout, pagos Wompi, gestión administrativa de pedidos y asistente virtual. El proyecto separa la interfaz React del API FastAPI.
+Aplicación de comercio electrónico para CloudWare con catálogo de productos y servicios, carrito, checkout, pagos Wompi, gestión administrativa de pedidos y asistente virtual. Incluye paneles con navegación común para administración, empleados y clientes, con opciones limitadas según los permisos de cada rol. El proyecto separa la interfaz React del API FastAPI.
 
 ## Tecnologías
 

@@ -1,8 +1,9 @@
 import { Link, useNavigate } from "react-router-dom";
+import { hasPanelAccess } from "../components/admin/panelAccess";
 import CustomerOrderHistory from "../components/orders/CustomerOrderHistory";
 import useAuth from "../context/useAuth";
 
-const Account = () => {
+const Account = ({ embedded = false }) => {
   const { auth, logout } = useAuth();
   const navigate = useNavigate();
   const { user } = auth;
@@ -11,12 +12,12 @@ const Account = () => {
     logout();
     navigate("/login", { replace: true });
   };
-  const canAccessAdmin = user.permisos?.some((permission) => (
-    ["dashboard:read", "users:read", "roles:read"].includes(permission)
-  ));
+  const isCustomer = user.rol?.toLocaleLowerCase() === "cliente";
+  const canAccessPanel = hasPanelAccess(user);
+  const Container = embedded ? "div" : "main";
 
   return (
-    <main className="bg-brand-50 px-5 py-14 sm:px-8 sm:py-20">
+    <Container className={`${embedded ? "mx-auto max-w-3xl" : "bg-brand-50 px-5 py-14 sm:px-8 sm:py-20"}`}>
       <div className="mx-auto max-w-3xl">
       <section className="rounded-3xl border border-slate-200 bg-white p-7 shadow-lg shadow-brand-950/5 sm:p-10">
         <p className="text-sm font-bold uppercase tracking-[0.18em] text-brand-700">Sesión activa</p>
@@ -32,25 +33,27 @@ const Account = () => {
             <dd className="mt-1 font-semibold capitalize text-brand-950">{user.rol}</dd>
           </div>
         </dl>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="mt-8 rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-        >
-          Cerrar sesión
-        </button>
-        {canAccessAdmin && (
+        {!embedded && (
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="mt-8 rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            Cerrar sesión
+          </button>
+        )}
+        {canAccessPanel && !embedded && (
           <Link
             to="/admin"
             className="ml-3 mt-8 inline-flex rounded-xl bg-brand-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-brand-900"
           >
-            Abrir panel administrativo
+            {isCustomer ? "Abrir mi panel" : "Abrir panel administrativo"}
           </Link>
         )}
       </section>
       <CustomerOrderHistory token={auth.token} />
       </div>
-    </main>
+    </Container>
   );
 };
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import useAuth from "../../context/useAuth";
 
 const navigationItems = [
@@ -18,6 +18,10 @@ const AdminLayout = () => {
   const { auth, logout } = useAuth();
   const navigate = useNavigate();
   const permissions = auth?.user.permisos || [];
+  const isCustomer = auth?.user.rol?.toLocaleLowerCase() === "cliente";
+  const visibleNavigationItems = isCustomer
+    ? [{ to: "/admin/cuenta", label: "Mi cuenta y pedidos", icon: "CP", end: true }]
+    : navigationItems.filter((item) => permissions.includes(item.permission));
 
   const handleLogout = () => {
     logout();
@@ -39,7 +43,7 @@ const AdminLayout = () => {
           </button>
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">CloudWare</p>
-            <p className="text-sm font-bold text-brand-950">Administración</p>
+            <p className="text-sm font-bold text-brand-950">{isCustomer ? "Mi panel" : "Panel administrativo"}</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -52,7 +56,8 @@ const AdminLayout = () => {
             onClick={handleLogout}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
           >
-            Cerrar sesión
+            <span className="sm:hidden">Salir</span>
+            <span className="hidden sm:inline">Cerrar sesión</span>
           </button>
         </div>
       </header>
@@ -65,10 +70,10 @@ const AdminLayout = () => {
           onClick={() => setSidebarOpen(false)}
         />
       )}
-      <aside className={`fixed bottom-0 left-0 top-16 z-50 w-64 border-r border-slate-200 bg-white px-4 py-6 transition-transform md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside className={`fixed bottom-0 left-0 top-16 z-50 flex w-64 flex-col overflow-y-auto border-r border-slate-200 bg-white px-4 py-6 transition-transform md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <p className="px-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-400">Módulos</p>
         <nav className="mt-3 space-y-1" aria-label="Navegación administrativa">
-          {navigationItems.filter((item) => permissions.includes(item.permission)).map((item) => (
+          {visibleNavigationItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -81,9 +86,19 @@ const AdminLayout = () => {
             </NavLink>
           ))}
         </nav>
-        <div className="absolute inset-x-4 bottom-5 rounded-xl bg-slate-50 p-4">
-          <p className="text-xs font-semibold text-slate-500">Sesión administrativa</p>
-          <p className="mt-1 break-all text-xs text-slate-700">{auth.user.email}</p>
+        <div className="mt-auto space-y-3 pt-6">
+          <Link
+            to="/"
+            onClick={() => setSidebarOpen(false)}
+            className="flex items-center gap-3 rounded-xl border border-brand-200 px-3 py-3 text-sm font-bold text-brand-800 transition hover:bg-brand-50"
+          >
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-lg" aria-hidden="true">←</span>
+            Volver al sitio web
+          </Link>
+          <div className="rounded-xl bg-slate-50 p-4">
+            <p className="text-xs font-semibold text-slate-500">Sesión del panel</p>
+            <p className="mt-1 break-all text-xs text-slate-700">{auth.user.email}</p>
+          </div>
         </div>
       </aside>
 

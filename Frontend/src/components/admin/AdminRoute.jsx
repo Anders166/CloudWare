@@ -1,16 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import useAuth from "../../context/useAuth";
-
-const availableSections = [
-  "dashboard:read",
-  "users:read",
-  "clients:read",
-  "services:read",
-  "products:read",
-  "orders:read",
-  "reports:read",
-  "roles:read",
-];
+import { hasPanelAccess } from "./panelAccess";
 
 export function AdminRoute() {
   const { auth, loading } = useAuth();
@@ -28,7 +18,7 @@ export function AdminRoute() {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (!auth.user.permisos?.some((permission) => availableSections.includes(permission))) {
+  if (!hasPanelAccess(auth.user)) {
     return <Navigate to="/cuenta" replace />;
   }
 
@@ -38,6 +28,10 @@ export function AdminRoute() {
 export function AdminIndex() {
   const { auth } = useAuth();
   const permissions = auth?.user.permisos || [];
+  if (auth?.user.rol?.toLocaleLowerCase() === "cliente") {
+    return <Navigate to="/admin/cuenta" replace />;
+  }
+
   const destination = [
     ["dashboard:read", "/admin/resumen"],
     ["users:read", "/admin/usuarios"],
@@ -55,6 +49,14 @@ export function AdminIndex() {
 export function AdminPermissionRoute({ permission, children }) {
   const { auth } = useAuth();
   if (!auth?.user.permisos?.includes(permission)) {
+    return <Navigate to="/admin" replace />;
+  }
+  return children;
+}
+
+export function CustomerPanelRoute({ children }) {
+  const { auth } = useAuth();
+  if (auth?.user.rol?.toLocaleLowerCase() !== "cliente") {
     return <Navigate to="/admin" replace />;
   }
   return children;

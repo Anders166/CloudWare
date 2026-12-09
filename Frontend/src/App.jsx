@@ -5,7 +5,12 @@ import WhatsAppButton from "./components/WhatsAppButton";
 import ChatBot from "./components/ChatBot";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import AdminLayout from "./components/admin/AdminLayout";
-import { AdminIndex, AdminPermissionRoute, AdminRoute } from "./components/admin/AdminRoute";
+import {
+  AdminIndex,
+  AdminPermissionRoute,
+  AdminRoute,
+  CustomerPanelRoute,
+} from "./components/admin/AdminRoute";
 import Index from "./pages/Index";
 import Nosotros from "./pages/Nosotros";
 import Contacto from "./pages/Contacto";
@@ -40,6 +45,10 @@ const App = () => {
         <Route path="/admin" element={<AdminRoute />}>
           <Route element={<AdminLayout />}>
             <Route index element={<AdminIndex />} />
+            <Route
+              path="cuenta"
+              element={<CustomerPanelRoute><Account embedded /></CustomerPanelRoute>}
+            />
             <Route path="resumen" element={<AdminPermissionRoute permission="dashboard:read"><AdminDashboard /></AdminPermissionRoute>} />
             <Route path="usuarios" element={<AdminPermissionRoute permission="users:read"><AdminUsers /></AdminPermissionRoute>} />
             <Route path="clientes" element={<AdminPermissionRoute permission="clients:read"><AdminCatalog resource="clients" /></AdminPermissionRoute>} />
@@ -68,7 +77,7 @@ const App = () => {
         <Route path="*" element={<NotFound />} />
       </Routes>
       {!isAdminSection && <WhatsAppButton />}
-      <ChatBot />
+      {!isAdminSection && <ChatBot />}
       {!isAdminSection && <Footer />}
     </>
   );

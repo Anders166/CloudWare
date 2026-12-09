@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import logo from "../assets/images/logo.png";
+import { hasPanelAccess } from "./admin/panelAccess";
+import useAuth from "../context/useAuth";
 import useCart from "../context/useCart";
 import { formatCatalogPrice } from "../data/catalogVisuals";
 
@@ -10,12 +12,13 @@ const links = [
   { to: "/servicios", label: "Servicios" },
   { to: "/nosotros", label: "¿Quiénes somos?" },
   { to: "/contacto", label: "Contacto" },
-  { to: "/login", label: "Iniciar sesión" },
 ];
 
 const Header = () => {
+  const { auth } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const canAccessPanel = !auth || hasPanelAccess(auth.user);
   const {
     items,
     serviceRequests,
@@ -129,6 +132,23 @@ const Header = () => {
               {label}
             </NavLink>
           ))}
+          <NavLink
+            className={({ isActive }) => `rounded-full px-4 py-2.5 text-sm font-semibold transition ${isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50 hover:text-brand-700"}`}
+            to={auth ? "/cuenta" : "/login"}
+            onClick={() => setMenuOpen(false)}
+          >
+            {auth ? "Mi cuenta" : "Iniciar sesión"}
+          </NavLink>
+          {canAccessPanel && (
+            <NavLink
+              className="mt-1 rounded-full bg-brand-700 px-5 py-2.5 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-brand-900 lg:ml-1 lg:mt-0"
+              to="/admin"
+              state={auth ? undefined : { from: { pathname: "/admin" } }}
+              onClick={() => setMenuOpen(false)}
+            >
+              {auth ? "Mi panel" : "Ingresar al panel"}
+            </NavLink>
+          )}
           <NavLink
             className="mt-1 rounded-full bg-brand-700 px-5 py-2.5 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-brand-900 lg:ml-3 lg:mt-0"
             to="/contacto"
