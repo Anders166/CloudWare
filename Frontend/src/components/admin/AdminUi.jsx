@@ -64,3 +64,42 @@ export const AdminModal = ({ title, onClose, children }) => (
     </section>
   </div>
 );
+
+export const AdminDeleteModal = ({
+  itemName,
+  description = "Esta acción no se puede deshacer.",
+  onClose,
+  onConfirm,
+}) => (
+  <AdminModal title="Confirmar eliminación" onClose={onClose}>
+    <div className="flex items-start gap-4">
+      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+          <path d="M12 8v4m0 4h.01M10.3 3.86 1.82 18.5A2 2 0 0 0 3.55 21h16.9a2 2 0 0 0 1.73-2.5L13.7 3.86a2 2 0 0 0-3.46 0Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-brand-950">
+          ¿Deseas eliminar <span className="break-words">{itemName}</span>?
+        </p>
+        <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
+      </div>
+    </div>
+    <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <button
+        type="button"
+        onClick={onClose}
+        className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        onClick={onConfirm}
+        className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-red-700"
+      >
+        Sí, eliminar
+      </button>
+    </div>
+  </AdminModal>
+);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminUserForm from "../../components/admin/AdminUserForm";
-import { AdminModal, AdminNotice, AdminPageHeader, StatusBadge } from "../../components/admin/AdminUi";
+import { AdminDeleteModal, AdminModal, AdminNotice, AdminPageHeader, StatusBadge } from "../../components/admin/AdminUi";
 import useAuth from "../../context/useAuth";
 import {
   createAdminUser,
@@ -26,6 +26,7 @@ const AdminUsers = () => {
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState(null);
   const [modalUser, setModalUser] = useState(undefined);
+  const [userToDelete, setUserToDelete] = useState(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -86,10 +87,10 @@ const AdminUsers = () => {
     }
   };
 
-  const removeUser = async (user) => {
-    const confirmed = window.confirm(`¿Eliminar permanentemente a ${user.nombres} ${user.apellidos}?`);
-    if (!confirmed) return;
-
+  const removeUser = async () => {
+    if (!userToDelete) return;
+    const user = userToDelete;
+    setUserToDelete(null);
     setDeletingId(user.id_usuario);
     setNotice(null);
     try {
@@ -159,7 +160,7 @@ const AdminUsers = () => {
                               <button
                                 type="button"
                                 disabled={deletingId === user.id_usuario}
-                                onClick={() => removeUser(user)}
+                                onClick={() => setUserToDelete(user)}
                                 className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
                               >
                                 {deletingId === user.id_usuario ? "Eliminando..." : "Eliminar"}
@@ -189,6 +190,14 @@ const AdminUsers = () => {
             onCancel={() => setModalUser(undefined)}
           />
         </AdminModal>
+      )}
+      {userToDelete && (
+        <AdminDeleteModal
+          itemName={`${userToDelete.nombres} ${userToDelete.apellidos}`}
+          description="El usuario se eliminará permanentemente del sistema. Esta acción no se puede deshacer."
+          onClose={() => setUserToDelete(null)}
+          onConfirm={removeUser}
+        />
       )}
     </>
   );

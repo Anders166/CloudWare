@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  AdminDeleteModal,
   AdminModal,
   AdminNotice,
   AdminPageHeader,
@@ -276,6 +277,7 @@ export default function AdminCatalog({ resource }) {
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState(null);
   const [modalRecord, setModalRecord] = useState(undefined);
+  const [recordToDelete, setRecordToDelete] = useState(null);
   const fields = modalRecord ? (config.editFields || config.fields) : (config.createFields || config.fields);
 
   const refresh = useCallback(async () => {
@@ -331,15 +333,11 @@ export default function AdminCatalog({ resource }) {
     }
   };
 
-  const removeRecord = async (record) => {
-    const recordName = record.nombre || `${record.nombres} ${record.apellidos}`;
-    const confirmation = resource === "clients"
-      ? `¿Eliminar «${recordName}»? También se eliminarán su cuenta de acceso y la aceptación de tratamiento de datos.`
-      : `¿Eliminar «${recordName}»?`;
-    const confirmed = window.confirm(confirmation);
-    if (!confirmed) return;
-
+  const removeRecord = async () => {
+    if (!recordToDelete) return;
+    const record = recordToDelete;
     const recordId = record[config.idField];
+    setRecordToDelete(null);
     setDeletingId(recordId);
     setNotice(null);
     try {
@@ -406,7 +404,7 @@ export default function AdminCatalog({ resource }) {
                               <button
                                 type="button"
                                 disabled={deletingId === record[config.idField]}
-                                onClick={() => removeRecord(record)}
+                                onClick={() => setRecordToDelete(record)}
                                 className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
                               >
                                 {deletingId === record[config.idField] ? "Eliminando..." : "Eliminar"}
@@ -436,6 +434,16 @@ export default function AdminCatalog({ resource }) {
             onCancel={() => setModalRecord(undefined)}
           />
         </AdminModal>
+      )}
+      {recordToDelete && (
+        <AdminDeleteModal
+          itemName={recordToDelete.nombre || `${recordToDelete.nombres} ${recordToDelete.apellidos}`}
+          description={resource === "clients"
+            ? "También se eliminarán su cuenta de acceso y la aceptación de tratamiento de datos. Esta acción no se puede deshacer."
+            : undefined}
+          onClose={() => setRecordToDelete(null)}
+          onConfirm={removeRecord}
+        />
       )}
     </>
   );

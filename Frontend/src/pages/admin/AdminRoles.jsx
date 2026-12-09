@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminRoleForm from "../../components/admin/AdminRoleForm";
-import { AdminModal, AdminNotice, AdminPageHeader, StatusBadge } from "../../components/admin/AdminUi";
+import { AdminDeleteModal, AdminModal, AdminNotice, AdminPageHeader, StatusBadge } from "../../components/admin/AdminUi";
 import useAuth from "../../context/useAuth";
 import {
   createAdminRole,
@@ -24,6 +24,7 @@ const AdminRoles = () => {
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState(null);
   const [modalRole, setModalRole] = useState(undefined);
+  const [roleToDelete, setRoleToDelete] = useState(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -106,10 +107,10 @@ const AdminRoles = () => {
     }
   };
 
-  const removeRole = async (role) => {
-    const confirmed = window.confirm(`¿Eliminar el rol «${role.nombre}»?`);
-    if (!confirmed) return;
-
+  const removeRole = async () => {
+    if (!roleToDelete) return;
+    const role = roleToDelete;
+    setRoleToDelete(null);
     setDeletingId(role.id_rol);
     setNotice(null);
     try {
@@ -167,7 +168,7 @@ const AdminRoles = () => {
                     <button
                       type="button"
                       disabled={deletingId === role.id_rol}
-                      onClick={() => removeRole(role)}
+                      onClick={() => setRoleToDelete(role)}
                       className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
                     >
                       {deletingId === role.id_rol ? "Eliminando..." : "Eliminar"}
@@ -202,6 +203,13 @@ const AdminRoles = () => {
             onCancel={() => setModalRole(undefined)}
           />
         </AdminModal>
+      )}
+      {roleToDelete && (
+        <AdminDeleteModal
+          itemName={`el rol «${roleToDelete.nombre}»`}
+          onClose={() => setRoleToDelete(null)}
+          onConfirm={removeRole}
+        />
       )}
     </>
   );
