@@ -24,9 +24,6 @@ from app.routes.payments import (
     PaymentCheckoutRequest,
     apply_transaction_update,
     create_payment_checkout,
-    generate_integrity_signature,
-    verify_wompi_event_signature,
-    wompi_webhook,
 )
 
 
@@ -43,18 +40,22 @@ class PaymentIntegrationTests(unittest.TestCase):
         self.environment = patch.dict(
             os.environ,
             {
-                "WOMPI_ENVIRONMENT": "test",
-                "WOMPI_PUBLIC_KEY": "pub_test_example",
-                "WOMPI_PRIVATE_KEY": "prv_test_example",
-                "WOMPI_INTEGRITY_SECRET": "test_integrity_example",
-                "WOMPI_EVENTS_SECRET": "test_events_example",
+                "MERCADO_PAGO_ENVIRONMENT": "test",
+                "MERCADO_PAGO_ACCESS_TOKEN": "TEST-access-token",
+                "MERCADO_PAGO_WEBHOOK_SECRET": "",
                 "FRONTEND_BASE_URL": "http://localhost:5173",
             },
         )
         self.environment.start()
+        self.checkout_mock = patch(
+            "app.routes.payments.build_mercado_pago_checkout",
+            return_value="https://www.mercadopago.com.co/checkout/v1/redirect",
+        )
+        self.checkout_mock.start()
 
     def tearDown(self):
         self.environment.stop()
+        self.checkout_mock.stop()
         self.session.close()
         self.engine.dispose()
 
@@ -90,45 +91,7 @@ class PaymentIntegrationTests(unittest.TestCase):
             }
         )
 
-    def test_integrity_signature_uses_sha256_over_reference_amount_currency_and_secret(self):
-        self.assertEqual(
-            generate_integrity_signature(
-                "sk8-438k4-xmxm392-sn2m",
-                2490000,
-                "COP",
-                "test-integrity-fixture",
-            ),
-            "4c4ac323b4a428a62395489bda0ef107a9dfb2dd2afe640be6d8616f67e41b70",
-        )
-
-    def test_event_checksum_uses_signed_properties_timestamp_and_secret(self):
-        event_body = {
-            "data": {
-                "transaction": {
-                    "id": "1234-1610641025-49201",
-                    "status": "APPROVED",
-                    "amount_in_cents": 4490000,
-                }
-            },
-            "signature": {
-                "properties": [
-                    "transaction.id",
-                    "transaction.status",
-                    "transaction.amount_in_cents",
-                ],
-                "checksum": "A440946EB6A833124BB609336B578FF9A12E40DA837D7182A71EB5284A98A0BF",
-            },
-            "timestamp": 1530291411,
-        }
-
-        self.assertTrue(
-            verify_wompi_event_signature(
-                event_body,
-                events_secret="events-secret-fixture",
-            )
-        )
-
-    def test_checkout_uses_catalog_price_and_creates_signed_sandbox_url(self):
+    def test_checkout_uses_catalog_price_and_creates_sandbox_url(self):
         product = self.create_product()
 
         result = create_payment_checkout(
@@ -139,14 +102,7 @@ class PaymentIntegrationTests(unittest.TestCase):
         self.assertEqual(result["amount_in_cents"], 25000000)
         self.assertEqual(result["currency"], "COP")
         self.assertEqual(result["status"], "pendiente")
-        query = parse_qs(urlparse(result["checkout_url"]).query)
-        self.assertEqual(query["public-key"], ["pub_test_example"])
-        self.assertEqual(query["amount-in-cents"], ["25000000"])
-        self.assertEqual(query["currency"], ["COP"])
-        self.assertEqual(query["customer-data:email"], ["ana@example.com"])
-        self.assertEqual(query["customer-data:phone-number"], ["3001234567"])
-        self.assertEqual(query["customer-data:phone-number-prefix"], ["+57"])
-        self.assertIn("signature:integrity", query)
+        self.assertEqual(result["checkout_url"], "https://www.mercadopago.com.co/checkout/v1/redirect")
         self.assertEqual(self.session.query(PaymentOrder).count(), 1)
         detail = self.session.query(OrderDetail).one()
         payment = self.session.query(Payment).one()
@@ -331,37 +287,15 @@ class PaymentIntegrationTests(unittest.TestCase):
         transaction = {
             "id": "test-transaction-123",
             "reference": order.reference,
-            "status": "APPROVED",
+            "status": "approved",
             "amount_in_cents": order.amount_in_cents,
             "currency": order.currency,
         }
-        signed_values = (
-            f"{transaction['id']}{transaction['status']}"
-            f"{transaction['amount_in_cents']}"
-        )
-        checksum = hashlib.sha256(
-            f"{signed_values}{timestamp}test_events_example".encode("utf-8")
-        ).hexdigest()
-        event_body = {
-            "event": "transaction.updated",
-            "data": {"transaction": transaction},
-            "environment": "test",
-            "signature": {
-                "properties": [
-                    "transaction.id",
-                    "transaction.status",
-                    "transaction.amount_in_cents",
-                ],
-                "checksum": checksum.upper(),
-            },
-            "timestamp": timestamp,
-        }
-
-        response = wompi_webhook(event_body, checksum.upper(), self.session)
+        updated_order = apply_transaction_update(self.session, order, transaction)
         self.session.refresh(product)
         self.session.refresh(order)
-        self.assertTrue(response["matched"])
         self.assertEqual(order.status, "aprobada")
+        self.assertEqual(updated_order.reference, order.reference)
         self.assertEqual(product.existencias, 3)
         self.assertTrue(order.inventory_applied)
         payment = self.session.query(Payment).one()
@@ -375,32 +309,6 @@ class PaymentIntegrationTests(unittest.TestCase):
         self.assertEqual(self.session.query(Payment).count(), 1)
         self.assertEqual(self.session.query(PaymentTransaction).count(), 1)
         self.assertEqual(product.existencias, 3)
-
-    def test_invalid_webhook_checksum_is_rejected(self):
-        timestamp = 1765140000
-        event_body = {
-            "event": "transaction.updated",
-            "data": {
-                "transaction": {
-                    "id": "test-transaction-123",
-                    "status": "APPROVED",
-                    "amount_in_cents": 12500000,
-                }
-            },
-            "environment": "test",
-            "signature": {
-                "properties": [
-                    "transaction.id",
-                    "transaction.status",
-                    "transaction.amount_in_cents",
-                ],
-                "checksum": "0" * 64,
-            },
-            "timestamp": timestamp,
-        }
-        with self.assertRaises(HTTPException) as invalid_signature:
-            wompi_webhook(event_body, None, self.session)
-        self.assertEqual(invalid_signature.exception.status_code, 401)
 
     def test_approved_payment_requires_matching_amount_and_reference(self):
         order = PaymentOrder(
@@ -422,7 +330,7 @@ class PaymentIntegrationTests(unittest.TestCase):
         transaction = {
             "id": "test-transaction-123",
             "reference": order.reference,
-            "status": "APPROVED",
+            "status": "approved",
             "amount_in_cents": 1,
             "currency": "COP",
         }

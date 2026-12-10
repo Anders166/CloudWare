@@ -283,7 +283,7 @@ const AdminOrders = () => {
                   )}
                   {order.transaction_id && (
                     <p className="break-all text-xs text-slate-500">
-                      Transacción Wompi: {order.transaction_id}
+                      Transacción Mercado Pago: {order.transaction_id}
                     </p>
                   )}
                 </div>

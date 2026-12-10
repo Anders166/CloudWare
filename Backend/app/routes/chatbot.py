@@ -37,7 +37,7 @@ FAQS = [
     },
     {
         "question": "¿Qué métodos de pago están disponibles?",
-        "answer": "La aplicación está preparada para procesar pagos con Wompi. El pago se inicia desde Checkout cuando la configuración del comercio está habilitada.",
+        "answer": "La aplicación está preparada para procesar pagos con Mercado Pago. El pago se inicia desde Checkout cuando la configuración del comercio está habilitada.",
         "links": [{"label": "Ir al carrito", "to": "/carrito"}],
     },
     {
@@ -229,7 +229,7 @@ def answer_question(
     ):
         return order_response(question, actor, db)
 
-    if has_term(normalized, ("pago", "pagos", "pagar", "wompi", "tarjeta", "metodo de pago")):
+    if has_term(normalized, ("pago", "pagos", "pagar", "wompi", "mercado pago", "tarjeta", "metodo de pago")):
         return {"text": FAQS[1]["answer"], "links": FAQS[1]["links"]}
     if has_term(normalized, ("comprar", "compra", "checkout", "carrito", "realizar pedido")):
         return {"text": FAQS[0]["answer"], "links": FAQS[0]["links"]}

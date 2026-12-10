@@ -88,6 +88,20 @@ def send_password_recovery_email(
         f"Usa este enlace en los próximos 30 minutos:\n{reset_link}\n\n"
         "Si no solicitaste este cambio, puedes ignorar este mensaje."
     )
+    message.add_alternative(
+        f"""<!doctype html>
+<html lang="es">
+  <body style="font-family:Arial,sans-serif;color:#182230">
+    <h2>Recupera tu contraseña</h2>
+    <p>Recibimos una solicitud para cambiar la contraseña de tu cuenta CloudWare.</p>
+    <p><a href="{reset_link}" style="display:inline-block;padding:12px 18px;background:#1d4ed8;color:#fff;text-decoration:none;border-radius:8px">Crear nueva contraseña</a></p>
+    <p>Este enlace vence en 30 minutos.</p>
+    <p>Si no solicitaste este cambio, puedes ignorar este mensaje.</p>
+  </body>
+</html>
+""",
+        subtype="html",
+    )
 
     with smtplib.SMTP(settings.host, settings.port, timeout=15) as server:
         if settings.use_tls:

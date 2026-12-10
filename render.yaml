@@ -27,7 +27,7 @@ services:
         value: "587"
       - key: SMTP_USE_TLS
         value: "true"
-      - key: WOMPI_ENVIRONMENT
+      - key: MERCADO_PAGO_ENVIRONMENT
         value: test
       - key: SQL_ECHO
         value: "false"

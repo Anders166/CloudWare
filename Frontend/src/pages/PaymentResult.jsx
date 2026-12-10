@@ -5,7 +5,7 @@ import { fetchPaymentStatus } from "../services/paymentService";
 const paymentStates = {
   pendiente: {
     title: "Pago pendiente",
-    message: "Wompi todavía está confirmando el resultado. Puedes actualizar el estado en unos momentos.",
+    message: "Mercado Pago todavía está confirmando el resultado. Puedes actualizar el estado en unos momentos.",
     style: "border-amber-200 bg-amber-50 text-amber-950",
   },
   aprobada: {
@@ -110,7 +110,7 @@ export default function PaymentResult() {
 
         {loading && (
           <p className="mt-5 text-sm font-semibold" role="status">
-            Consultando el estado confirmado por Wompi...
+            Consultando el estado confirmado por Mercado Pago...
           </p>
         )}
 
@@ -133,7 +133,7 @@ export default function PaymentResult() {
           </Link>
         </div>
         <p className="mt-7 text-xs leading-5 opacity-80">
-          El estado se consulta desde el servidor y se contrasta con Wompi; regresar a esta página no modifica el resultado de la transacción.
+          El estado se consulta desde el servidor y se contrasta con Mercado Pago; regresar a esta página no modifica el resultado de la transacción.
         </p>
       </section>
     </main>

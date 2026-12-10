@@ -78,30 +78,30 @@ Autenticación: `POST /auth/login`, `POST /auth/register`, `POST /auth/recover-p
 
 El rol `administrador` se crea automáticamente y recibe todos los permisos. Para asignarlo a una cuenta, registra primero la cuenta y configura `ADMIN_EMAIL` con su correo en el entorno del Backend. El rol se asigna al iniciar sesión; protege esta variable y limita su valor a una cuenta de confianza.
 
-## Pagos electrónicos con Wompi
+## Pagos electrónicos con Mercado Pago
 
-La integración usa **Wompi Checkout Web** y empieza en Sandbox (`WOMPI_ENVIRONMENT=test`). El backend crea una referencia única, calcula el monto con los precios actuales del catálogo, guarda el pedido pendiente y genera la firma de integridad SHA-256. El navegador recibe únicamente el enlace de Checkout de Wompi; nunca recibe las llaves privadas ni el secreto de integridad.
+La integración usa **Mercado Pago Checkout Pro** y empieza en Sandbox (`MERCADO_PAGO_ENVIRONMENT=test`). El backend crea una referencia única, calcula el monto con los precios actuales del catálogo, guarda el pedido pendiente y solicita una preferencia de pago a Mercado Pago. El navegador recibe únicamente la URL de Checkout; el access token permanece en el backend.
 
 Para habilitar pruebas:
 
-1. Crea una cuenta de comercio de pruebas en [Wompi Comercios](https://comercios.wompi.co/) y consulta las llaves Sandbox en el dashboard.
-2. Copia las llaves de prueba a `Backend/.env`: `WOMPI_PUBLIC_KEY` (`pub_test_...`), `WOMPI_PRIVATE_KEY` (`prv_test_...`), `WOMPI_INTEGRITY_SECRET` (`test_integrity_...`) y `WOMPI_EVENTS_SECRET` (`test_events_...`). No uses llaves `prod` en desarrollo ni compartas estos secretos.
-3. Configura `FRONTEND_BASE_URL` con el origen real de Vite (por ejemplo `http://localhost:5173`). Para producción debe ser una URL HTTPS.
-4. En el dashboard Wompi Sandbox configura la URL de eventos `https://<dominio-publico>/payments/webhook` y habilita `transaction.updated`. Un servidor local no recibe webhooks directamente: para probarlos necesita una URL HTTPS accesible desde internet. Configura una URL distinta en Sandbox y Producción.
-5. Inicia o reinicia FastAPI para cargar las variables y abre `/checkout`. La aplicación solo habilita el pago en línea si el pedido tiene precios definidos, moneda COP y no tiene costos de envío pendientes.
+1. Crea o inicia sesión en una cuenta de Mercado Pago y crea una aplicación de pruebas desde el panel de desarrolladores.
+2. Copia el access token Sandbox a `Backend/.env` como `MERCADO_PAGO_ACCESS_TOKEN`.
+3. Configura `MERCADO_PAGO_ENVIRONMENT=test`, `FRONTEND_BASE_URL=http://localhost:5173` y opcionalmente `MERCADO_PAGO_WEBHOOK_SECRET`.
+4. Para recibir webhooks localmente usa una URL HTTPS pública y configura `MERCADO_PAGO_NOTIFICATION_URL=https://<dominio-publico>/payments/webhook`. También debes registrar ese endpoint en la aplicación de Mercado Pago.
+5. Reinicia FastAPI y abre `/checkout`. La aplicación solo habilita el pago en línea si el pedido tiene precios definidos, moneda COP y no tiene costos de envío pendientes.
 
 | Operación | Endpoint | Comportamiento |
 |---|---|---|
 | Crear pago | `POST /payments/checkout` | Recibe datos de contacto y referencias de catálogo; el servidor valida estado, existencias, precio y moneda, guarda el pedido y responde con `checkout_url`. |
 | Detalle de pedido del cliente | `GET /payments/my-orders/{reference}` | Requiere autenticación y solo responde si el pedido pertenece al usuario de la sesión. |
-| Consultar estado | `GET /payments/{reference}?transaction_id={id}` | Consulta la transacción a Wompi desde el servidor con la llave privada y contrasta referencia, monto y moneda antes de cambiar el estado local. |
-| Recibir eventos | `POST /payments/webhook` | Valida el checksum SHA-256, el secreto de eventos y el ambiente antes de aceptar `transaction.updated`. |
+| Consultar estado | `GET /payments/{reference}?transaction_id={id}` | Consulta el pago a Mercado Pago desde el servidor y contrasta referencia, monto y moneda antes de cambiar el estado local. |
+| Recibir eventos | `POST /payments/webhook` | Valida el evento, consulta el pago a la API y opcionalmente verifica la firma configurada en `MERCADO_PAGO_WEBHOOK_SECRET`. |
 
-Los estados guardados son `pendiente`, `aprobada`, `rechazada` y `cancelada`, derivados de los estados Wompi `PENDING`, `APPROVED`, `DECLINED`/`ERROR` y `VOIDED`. La página `/pago/resultado` consulta el estado confirmado al backend. El inventario se descuenta una sola vez cuando el pago se aprueba; si las existencias ya no alcanzan, el pago permanece aprobado y la orden se marca para revisión manual. Los pedidos guardan una copia de sus ítems y precios para conservar el detalle transaccional. No se almacenan números de tarjeta, códigos de seguridad ni datos de autenticación del medio de pago.
+Los estados guardados son `pendiente`, `aprobada`, `rechazada` y `cancelada`, derivados de los estados Mercado Pago `pending`, `approved`, `rejected` y otros estados terminales. La página `/pago/resultado` consulta el estado confirmado al backend. El inventario se descuenta una sola vez cuando el pago se aprueba; si las existencias ya no alcanzan, el pago permanece aprobado y la orden se marca para revisión manual. Los pedidos guardan una copia de sus ítems y precios para conservar el detalle transaccional. No se almacenan números de tarjeta, códigos de seguridad ni datos de autenticación del medio de pago.
 
-La cuenta Sandbox y sus credenciales deben ser proporcionadas por el responsable del comercio; esta integración no crea una cuenta ni activa pagos reales. Antes de pasar a producción, sustituye todas las llaves por las de producción, usa HTTPS en el frontend y el webhook, configura la URL de eventos de Producción y realiza pruebas aprobadas por el comercio.
+La cuenta Sandbox y sus credenciales deben ser proporcionadas por el responsable del comercio; esta integración no crea una cuenta ni activa pagos reales. Antes de pasar a producción, usa el access token de producción, HTTPS en el frontend y el webhook, configura la URL de notificaciones de Producción y realiza pruebas aprobadas por el comercio.
 
-Documentación oficial: [Checkout Web y firmas de integridad](https://docs.wompi.co/docs/colombia/widget-checkout-web/), [eventos y verificación de webhooks](https://docs.wompi.co/docs/colombia/eventos/) y [ambientes y llaves](https://docs.wompi.co/docs/colombia/ambientes-y-llaves/).
+Documentación oficial: [Checkout Pro](https://www.mercadopago.com.co/developers/es/docs/checkout-pro/landing), [credenciales](https://www.mercadopago.com.co/developers/es/docs/your-integrations/credentials) y [notificaciones](https://www.mercadopago.com.co/developers/es/docs/your-integrations/notifications/notification).
 
 ## Frontend y pruebas
 

@@ -412,7 +412,7 @@ function CheckoutForm({ user, token }) {
               disabled={creatingPayment}
               onClick={startPayment}
             >
-              {creatingPayment ? "Preparando pago seguro..." : "Pagar con Wompi"}
+            {creatingPayment ? "Preparando pago seguro..." : "Pagar con Mercado Pago"}
             </button>
           )}
           {checkoutReady && !paymentEligible && (
@@ -425,7 +425,7 @@ function CheckoutForm({ user, token }) {
           )}
           <p className="mt-4 text-xs leading-5 text-slate-500">
             {paymentEligible
-              ? "El pago se procesa de forma segura en Wompi. La confirmación final se verifica con el backend."
+              ? "El pago se procesa de forma segura en Mercado Pago. La confirmación final se verifica con el backend."
               : "El pago en línea requiere un total definido en COP y no incluye costos de entrega pendientes. Solicita una cotización para estos elementos."}
           </p>
         </aside>

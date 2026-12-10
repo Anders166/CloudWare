@@ -35,12 +35,16 @@ REFERENCE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
 TRANSACTION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 FINAL_STATUSES = {"aprobada", "rechazada", "cancelada"}
-WOMPI_STATUSES = {
-    "PENDING": "pendiente",
-    "APPROVED": "aprobada",
-    "DECLINED": "rechazada",
-    "ERROR": "rechazada",
-    "VOIDED": "cancelada",
+MERCADO_PAGO_STATUSES = {
+    "pending": "pendiente",
+    "approved": "aprobada",
+    "authorized": "pendiente",
+    "in_process": "pendiente",
+    "in_mediation": "pendiente",
+    "rejected": "rechazada",
+    "cancelled": "cancelada",
+    "refunded": "cancelada",
+    "charged_back": "cancelada",
 }
 
 
@@ -113,75 +117,45 @@ class PaymentCheckoutRequest(BaseModel):
 
 
 @dataclass(frozen=True)
-class WompiSettings:
+class MercadoPagoSettings:
     environment: str
-    public_key: str
-    private_key: str
-    integrity_secret: str
-    events_secret: str
+    access_token: str
+    webhook_secret: str
     frontend_base_url: str
-
-    @property
-    def api_base_url(self) -> str:
-        if self.environment == "test":
-            return "https://sandbox.wompi.co/v1"
-        return "https://production.wompi.co/v1"
-
-    @property
-    def checkout_url(self) -> str:
-        return "https://checkout.wompi.co/p/"
+    api_base_url: str = "https://api.mercadopago.com"
 
 
-def load_wompi_settings(*, require: set[str]) -> WompiSettings:
-    environment = os.getenv("WOMPI_ENVIRONMENT", "test").strip().casefold()
-    environment = {"sandbox": "test", "prod": "production"}.get(environment, environment)
+def load_mercado_pago_settings(*, require: set[str]) -> MercadoPagoSettings:
+    environment = os.getenv("MERCADO_PAGO_ENVIRONMENT", "test").strip().casefold()
+    environment = {"sandbox": "test", "prod": "production", "production": "production"}.get(environment, environment)
     if environment not in {"test", "production"}:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="El ambiente de pagos Wompi no está configurado correctamente.",
+            detail="El ambiente de pagos Mercado Pago no está configurado correctamente.",
         )
 
-    frontend_base_url = os.getenv(
-        "FRONTEND_BASE_URL",
-        "http://localhost:5173",
-    ).strip().rstrip("/")
+    frontend_base_url = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").strip().rstrip("/")
     if frontend_base_url and not frontend_base_url.startswith(("http://", "https://")):
         frontend_base_url = f"https://{frontend_base_url}"
 
-    settings = WompiSettings(
+    settings = MercadoPagoSettings(
         environment=environment,
-        public_key=os.getenv("WOMPI_PUBLIC_KEY", "").strip(),
-        private_key=os.getenv("WOMPI_PRIVATE_KEY", "").strip(),
-        integrity_secret=os.getenv("WOMPI_INTEGRITY_SECRET", "").strip(),
-        events_secret=os.getenv("WOMPI_EVENTS_SECRET", "").strip(),
+        access_token=os.getenv("MERCADO_PAGO_ACCESS_TOKEN", "").strip(),
+        webhook_secret=os.getenv("MERCADO_PAGO_WEBHOOK_SECRET", "").strip(),
         frontend_base_url=frontend_base_url,
     )
-    prefixes = {
-        "test": {
-            "public_key": "pub_test_",
-            "private_key": "prv_test_",
-            "integrity_secret": "test_integrity_",
-            "events_secret": "test_events_",
-        },
-        "production": {
-            "public_key": "pub_prod_",
-            "private_key": "prv_prod_",
-            "integrity_secret": "prod_integrity_",
-            "events_secret": "prod_events_",
-        },
-    }[environment]
 
     for setting_name in require:
         value = getattr(settings, setting_name)
         if not value:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="La pasarela Wompi no está configurada. Define sus credenciales en el entorno del backend.",
+                detail="La pasarela Mercado Pago no está configurada. Define el access token en el entorno del backend.",
             )
-        if not value.startswith(prefixes[setting_name]):
+        if setting_name == "access_token" and environment == "test" and not value.startswith("TEST-"):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Las credenciales Wompi no corresponden al ambiente seleccionado.",
+                detail="El access token no corresponde al ambiente Sandbox de Mercado Pago.",
             )
 
     if not settings.frontend_base_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
@@ -197,53 +171,79 @@ def load_wompi_settings(*, require: set[str]) -> WompiSettings:
     return settings
 
 
-def generate_integrity_signature(
-    reference: str,
-    amount_in_cents: int,
-    currency: str,
-    integrity_secret: str,
-) -> str:
-    concatenated = f"{reference}{amount_in_cents}{currency}{integrity_secret}"
-    return hashlib.sha256(concatenated.encode("utf-8")).hexdigest()
-
-
-def build_checkout_url(
+def build_mercado_pago_checkout(
     *,
-    settings: WompiSettings,
+    settings: MercadoPagoSettings,
     reference: str,
     amount_in_cents: int,
     email: str,
     full_name: str,
     phone: str,
+    order_items: list[dict[str, Any]],
 ) -> str:
-    signature = generate_integrity_signature(
-        reference,
-        amount_in_cents,
-        "COP",
-        settings.integrity_secret,
-    )
-    redirect_url = (
-        f"{settings.frontend_base_url}/pago/resultado"
-        f"?reference={quote(reference, safe='')}"
-    )
+    result_url = f"{settings.frontend_base_url}/pago/resultado?reference={quote(reference, safe='')}"
     phone_digits = re.sub(r"\D", "", phone)
-    parameters = {
-        "public-key": settings.public_key,
-        "currency": "COP",
-        "amount-in-cents": str(amount_in_cents),
-        "reference": reference,
-        "signature:integrity": signature,
-        "redirect-url": redirect_url,
-        "customer-data:email": email,
-        "customer-data:full-name": full_name,
+    payer_phone = phone_digits[-10:] if len(phone_digits) >= 10 else phone_digits
+    preference = {
+        "external_reference": reference,
+        "back_urls": {
+            "success": result_url,
+            "pending": result_url,
+            "failure": result_url,
+        },
+        "auto_return": "approved",
+        "statement_descriptor": "CLOUDWARE",
+        "payer": {
+            "name": full_name,
+            "email": email,
+            "phone": {"number": payer_phone},
+        },
+        "items": [
+            {
+                "title": item["name"][:256],
+                "quantity": item["quantity"],
+                "currency_id": "COP",
+                "unit_price": round(item["unit_price_in_cents"] / 100, 2),
+            }
+            for item in order_items
+        ],
     }
-    if phone_digits.startswith("57") and len(phone_digits) == 12:
-        parameters["customer-data:phone-number"] = phone_digits[2:]
-        parameters["customer-data:phone-number-prefix"] = "+57"
-    elif len(phone_digits) == 10:
-        parameters["customer-data:phone-number"] = phone_digits
-        parameters["customer-data:phone-number-prefix"] = "+57"
-    return f"{settings.checkout_url}?{urlencode(parameters)}"
+    notification_url = os.getenv("MERCADO_PAGO_NOTIFICATION_URL", "").strip()
+    if notification_url:
+        preference["notification_url"] = notification_url
+
+    request = Request(
+        f"{settings.api_base_url}/checkout/preferences",
+        data=json.dumps(preference).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {settings.access_token}",
+            "Content-Type": "application/json",
+            "X-Idempotency-Key": reference,
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Mercado Pago no pudo crear el enlace de pago.",
+        ) from error
+    except (TimeoutError, URLError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="No fue posible conectarse con Mercado Pago.",
+        ) from error
+
+    checkout_url = result.get("init_point") or result.get("sandbox_init_point")
+    if not isinstance(checkout_url, str) or not checkout_url.startswith("https://"):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Mercado Pago devolvió una URL de pago inválida.",
+        )
+    return checkout_url
 
 
 def price_to_cents(price: Decimal) -> int:
@@ -310,7 +310,7 @@ def _priced_items(
         if currency != "COP":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Wompi Colombia solo permite cobrar pedidos en COP.",
+                detail="Mercado Pago Colombia solo permite cobrar pedidos en COP.",
             )
         unit_price_in_cents = price_to_cents(unit_price)
         line_total = unit_price_in_cents * item.quantity
@@ -339,7 +339,7 @@ def create_payment_checkout(
     db: Session,
     customer_user_id: int | None = None,
 ) -> dict[str, Any]:
-    settings = load_wompi_settings(require={"public_key", "integrity_secret"})
+    settings = load_mercado_pago_settings(require={"access_token"})
     fingerprint_payload = {
         "id_usuario": customer_user_id,
         "full_name": payload.full_name,
@@ -415,7 +415,7 @@ def create_payment_checkout(
     ]
     order.pagos = [
         Payment(
-            provider="wompi",
+            provider="mercado_pago",
             idempotency_key=payload.request_key,
             amount_in_cents=amount_in_cents,
             currency="COP",
@@ -450,20 +450,25 @@ def create_payment_checkout(
 
 def serialize_checkout_order(
     order: PaymentOrder,
-    settings: WompiSettings,
+    settings: MercadoPagoSettings,
 ) -> dict[str, Any]:
+    try:
+        order_items = json.loads(order.items_json)
+    except json.JSONDecodeError as error:
+        raise RuntimeError("El pedido de pago guardado tiene un detalle inválido.") from error
     return {
         "reference": order.reference,
         "amount_in_cents": order.amount_in_cents,
         "currency": order.currency,
         "status": order.status,
-        "checkout_url": build_checkout_url(
+        "checkout_url": build_mercado_pago_checkout(
             settings=settings,
             reference=order.reference,
             amount_in_cents=order.amount_in_cents,
             email=order.customer_email,
             full_name=order.customer_name,
             phone=order.customer_phone,
+            order_items=order_items,
         ),
     }
 
@@ -569,19 +574,19 @@ def apply_transaction_update(
     if transaction.get("amount_in_cents") != order.amount_in_cents:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="El monto confirmado por Wompi no coincide con el pedido.",
+            detail="El monto confirmado por Mercado Pago no coincide con el pedido.",
         )
     if transaction.get("currency") != order.currency:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="La moneda confirmada por Wompi no coincide con el pedido.",
+            detail="La moneda confirmada por Mercado Pago no coincide con el pedido.",
         )
 
     transaction_id = transaction.get("id")
     if not isinstance(transaction_id, str) or not TRANSACTION_ID_PATTERN.fullmatch(transaction_id):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Wompi devolvió una identificación de transacción inválida.",
+            detail="Mercado Pago devolvió una identificación de pago inválida.",
         )
     current_transaction_id = order.wompi_transaction_id
     if current_transaction_id and current_transaction_id != transaction_id:
@@ -590,10 +595,10 @@ def apply_transaction_update(
             detail="La referencia ya está asociada con otra transacción.",
         )
 
-    wompi_status = transaction.get("status")
-    if wompi_status not in WOMPI_STATUSES:
+    mercado_pago_status = transaction.get("status")
+    if mercado_pago_status not in MERCADO_PAGO_STATUSES:
         return order
-    next_status = WOMPI_STATUSES[wompi_status]
+    next_status = MERCADO_PAGO_STATUSES[mercado_pago_status]
     previous_status = order.status
     if previous_status in FINAL_STATUSES and (
         next_status == "pendiente"
@@ -625,7 +630,7 @@ def apply_transaction_update(
     if payment is None:
         payment = Payment(
             id_payment_order=order.id_payment_order,
-            provider="wompi",
+            provider="mercado_pago",
             idempotency_key=order.idempotency_key,
             amount_in_cents=order.amount_in_cents,
             currency=order.currency,
@@ -671,17 +676,17 @@ def apply_transaction_update(
     return order
 
 
-def fetch_wompi_transaction(
-    transaction_id: str,
+def fetch_mercado_pago_payment(
+    payment_id: str,
     *,
-    private_key: str,
+    access_token: str,
     api_base_url: str,
 ) -> dict[str, Any]:
-    url = f"{api_base_url}/transactions/{quote(transaction_id, safe='')}"
+    url = f"{api_base_url}/v1/payments/{quote(payment_id, safe='')}"
     request = Request(
         url,
         headers={
-            "Authorization": f"Bearer {private_key}",
+            "Authorization": f"Bearer {access_token}",
             "Accept": "application/json",
         },
     )
@@ -692,80 +697,56 @@ def fetch_wompi_transaction(
         if error.code == 404:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Wompi todavía no encuentra la transacción asociada.",
+                detail="Mercado Pago todavía no encuentra el pago asociado.",
             ) from error
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Wompi no pudo verificar la transacción en este momento.",
+            detail="Mercado Pago no pudo verificar el pago en este momento.",
         ) from error
     except (TimeoutError, URLError) as error:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="No fue posible conectarse con Wompi para verificar el pago.",
+            detail="No fue posible conectarse con Mercado Pago para verificar el pago.",
         ) from error
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Wompi devolvió una respuesta de transacción inválida.",
+            detail="Mercado Pago devolvió una respuesta de pago inválida.",
         ) from error
 
-    transaction = result.get("data") if isinstance(result, dict) else None
-    if not isinstance(transaction, dict):
+    if not isinstance(result, dict):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Wompi devolvió una respuesta de transacción incompleta.",
+            detail="Mercado Pago devolvió una respuesta de pago incompleta.",
         )
-    return transaction
-
-
-def _event_property(data: dict[str, Any], property_path: str) -> str:
-    value: Any = data
-    for segment in property_path.split("."):
-        if not isinstance(value, dict) or segment not in value:
-            raise ValueError("El evento Wompi no contiene una propiedad firmada.")
-        value = value[segment]
-    if value is None or isinstance(value, (dict, list)):
-        raise ValueError("El evento Wompi contiene una propiedad firmada inválida.")
-    return str(value)
-
-
-def verify_wompi_event_signature(
-    event_body: dict[str, Any],
-    *,
-    events_secret: str,
-    header_checksum: str | None = None,
-) -> bool:
-    signature = event_body.get("signature")
-    data = event_body.get("data")
-    if not isinstance(signature, dict) or not isinstance(data, dict):
-        return False
-    properties = signature.get("properties")
-    checksum = signature.get("checksum")
-    timestamp = event_body.get("timestamp")
-    if (
-        not isinstance(properties, list)
-        or not properties
-        or not all(isinstance(item, str) for item in properties)
-        or not isinstance(checksum, str)
-        or not isinstance(timestamp, (str, int))
-        or isinstance(timestamp, bool)
-    ):
-        return False
-    try:
-        signed_values = "".join(_event_property(data, property_path) for property_path in properties)
-    except ValueError:
-        return False
-    calculated_checksum = hashlib.sha256(
-        f"{signed_values}{timestamp}{events_secret}".encode("utf-8")
-    ).hexdigest()
-    if not hmac.compare_digest(calculated_checksum.casefold(), checksum.casefold()):
-        return False
-    if header_checksum and not hmac.compare_digest(
-        calculated_checksum.casefold(),
-        header_checksum.casefold(),
-    ):
-        return False
-    return True
+    payment_id_value = result.get("id")
+    reference = result.get("external_reference")
+    amount = result.get("transaction_amount")
+    currency = result.get("currency_id")
+    status_value = result.get("status")
+    if not isinstance(payment_id_value, (str, int)) or not isinstance(reference, str):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Mercado Pago devolvió una respuesta de pago incompleta.",
+        )
+    if not isinstance(amount, (int, float, Decimal)) or not isinstance(currency, str):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Mercado Pago devolvió un monto o moneda inválido.",
+        )
+    if not isinstance(status_value, str):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Mercado Pago devolvió un estado inválido.",
+        )
+    amount_cents = int(Decimal(str(amount)) * Decimal("100"))
+    return {
+        "id": str(payment_id_value),
+        "reference": reference,
+        "amount_in_cents": amount_cents,
+        "currency": currency,
+        "status": status_value,
+    }
 
 
 @router.post("/checkout", status_code=status.HTTP_201_CREATED)
@@ -854,58 +835,88 @@ def get_payment_status(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="La identificación de transacción no tiene un formato válido.",
             )
-        settings = load_wompi_settings(require={"private_key"})
+        settings = load_mercado_pago_settings(require={"access_token"})
         if order.environment != settings.environment:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="El pedido fue creado en otro ambiente de Wompi.",
+                detail="El pedido fue creado en otro ambiente de Mercado Pago.",
             )
-        transaction = fetch_wompi_transaction(
+        transaction = fetch_mercado_pago_payment(
             transaction_id,
-            private_key=settings.private_key,
+            access_token=settings.access_token,
             api_base_url=settings.api_base_url,
         )
         order = apply_transaction_update(db, order, transaction)
     return serialize_payment_order(order)
 
 
+def verify_mercado_pago_webhook_signature(
+    *,
+    data_id: str,
+    x_request_id: str | None,
+    x_signature: str | None,
+    webhook_secret: str,
+) -> bool:
+    if not webhook_secret or not x_signature or not x_request_id:
+        return False
+    parts = {}
+    for item in x_signature.split(","):
+        key, separator, value = item.strip().partition("=")
+        if separator:
+            parts[key] = value
+    timestamp = parts.get("ts")
+    checksum = parts.get("v1")
+    if not timestamp or not checksum:
+        return False
+    manifest = f"id:{data_id};request-id:{x_request_id};ts:{timestamp};"
+    calculated = hmac.new(
+        webhook_secret.encode("utf-8"),
+        manifest.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(calculated, checksum)
+
+
 @router.post("/webhook", status_code=status.HTTP_200_OK)
-def wompi_webhook(
+def mercado_pago_webhook(
     event_body: dict[str, Any],
-    x_event_checksum: str | None = Header(default=None, alias="X-Event-Checksum"),
+    x_request_id: str | None = Header(default=None, alias="X-Request-Id"),
+    x_signature: str | None = Header(default=None, alias="X-Signature"),
     db: Session = Depends(get_db),
 ):
-    if event_body.get("event") != "transaction.updated":
+    if event_body.get("type") != "payment":
         return {"received": True, "ignored": True}
 
-    settings = load_wompi_settings(require={"events_secret"})
-    expected_environment = "test" if settings.environment == "test" else "prod"
-    if event_body.get("environment") != expected_environment:
+    data = event_body.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("id"), (str, int)):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="El evento no corresponde al ambiente Wompi configurado.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="El evento Mercado Pago no contiene un pago válido.",
         )
-    if not verify_wompi_event_signature(
-        event_body,
-        events_secret=settings.events_secret,
-        header_checksum=x_event_checksum,
+    payment_id = str(data["id"])
+
+    settings = load_mercado_pago_settings(require={"access_token"})
+    if settings.webhook_secret and not verify_mercado_pago_webhook_signature(
+        data_id=payment_id,
+        x_request_id=x_request_id,
+        x_signature=x_signature,
+        webhook_secret=settings.webhook_secret,
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="La firma del evento Wompi no es válida.",
+            detail="La firma del evento Mercado Pago no es válida.",
         )
 
-    transaction = event_body.get("data", {}).get("transaction")
-    if not isinstance(transaction, dict):
+    transaction = fetch_mercado_pago_payment(
+        payment_id,
+        access_token=settings.access_token,
+        api_base_url=settings.api_base_url,
+    )
+    reference = transaction["reference"]
+    if not REFERENCE_PATTERN.fullmatch(reference):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="El evento Wompi no contiene una transacción válida.",
-        )
-    reference = transaction.get("reference")
-    if not isinstance(reference, str) or not REFERENCE_PATTERN.fullmatch(reference):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="El evento Wompi no contiene una referencia válida.",
+            detail="El evento Mercado Pago no contiene una referencia válida.",
         )
     order = db.query(PaymentOrder).filter(PaymentOrder.reference == reference).first()
     if order is None:
@@ -913,7 +924,7 @@ def wompi_webhook(
     if order.environment != settings.environment:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="El pedido pertenece a otro ambiente Wompi.",
+            detail="El pedido pertenece a otro ambiente de Mercado Pago.",
         )
 
     updated_order = apply_transaction_update(db, order, transaction)

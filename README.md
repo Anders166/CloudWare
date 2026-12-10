@@ -1,13 +1,13 @@
 # CloudWare
 
-Aplicación de comercio electrónico para CloudWare con catálogo de productos y servicios, carrito, checkout, pagos Wompi, gestión administrativa de pedidos y asistente virtual. Incluye paneles con navegación común para administración, empleados y clientes, con opciones limitadas según los permisos de cada rol. El proyecto separa la interfaz React del API FastAPI.
+Aplicación de comercio electrónico para CloudWare con catálogo de productos y servicios, carrito, checkout, pagos Mercado Pago, gestión administrativa de pedidos y asistente virtual. Incluye paneles con navegación común para administración, empleados y clientes, con opciones limitadas según los permisos de cada rol. El proyecto separa la interfaz React del API FastAPI.
 
 ## Tecnologías
 
 - **Frontend:** React, Vite, React Router y Tailwind CSS.
 - **Backend:** Python, FastAPI, SQLAlchemy y Pydantic.
 - **Base de datos:** SQLite para desarrollo; SQLAlchemy permite configurar otro motor compatible.
-- **Pagos:** Wompi Checkout Web en ambiente Sandbox.
+- **Pagos:** Mercado Pago Checkout Pro en ambiente Sandbox.
 
 ## Estructura
 
@@ -80,15 +80,14 @@ Las plantillas sin credenciales están en `Backend/.env.example` y `Frontend/.en
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | Credenciales SMTP del Backend; se configuran juntas y nunca en el Frontend. |
 | `SMTP_FROM_EMAIL` | Dirección remitente de los correos de recuperación. |
 | `SMTP_USE_TLS` | Usa STARTTLS en SMTP; habilitado por defecto. |
-| `WOMPI_ENVIRONMENT` | Ambiente de Wompi: `test` para Sandbox o `production`. |
-| `WOMPI_PUBLIC_KEY` | Llave pública Wompi correspondiente al ambiente. |
-| `WOMPI_PRIVATE_KEY` | Llave privada Wompi; mantener solo en el entorno del Backend. |
-| `WOMPI_INTEGRITY_SECRET` | Secreto de firma de integridad; no compartir ni publicar. |
-| `WOMPI_EVENTS_SECRET` | Secreto para validar webhooks; no compartir ni publicar. |
-| `FRONTEND_BASE_URL` | URL a la que Wompi retorna después del pago. |
+| `MERCADO_PAGO_ENVIRONMENT` | Ambiente: `test` para Sandbox o `production`. |
+| `MERCADO_PAGO_ACCESS_TOKEN` | Access token de Mercado Pago; mantener solo en el Backend. |
+| `MERCADO_PAGO_WEBHOOK_SECRET` | Secreto opcional para validar la firma de los webhooks. |
+| `MERCADO_PAGO_NOTIFICATION_URL` | URL pública opcional donde Mercado Pago enviará eventos de pago. |
+| `FRONTEND_BASE_URL` | URL a la que Mercado Pago retorna después del pago. |
 | `VITE_API_URL` | URL base del API consumida por React. |
 
-Para pagos Sandbox se necesitan credenciales de prueba de Wompi. No incluyas llaves reales en el código, en el Frontend ni en commits.
+Para pagos Sandbox se necesita un access token de prueba de Mercado Pago. No incluyas credenciales reales en el código, en el Frontend ni en commits.
 
 ## Despliegue de prueba en Render
 
@@ -96,7 +95,7 @@ El archivo `render.yaml` define un Blueprint con el frontend estático de Vite, 
 
 El rol `administrador` se crea automáticamente y recibe todos los permisos. Para habilitar una cuenta de confianza, regístrala y configura `ADMIN_EMAIL` con ese correo en el servicio API de Render; la asignación del rol se realiza al iniciar sesión. Para recuperar contraseñas, configura en el mismo servicio `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` y `SMTP_FROM_EMAIL` (con `SMTP_USE_TLS=true`). Los enlaces son de un solo uso y expiran en 30 minutos. No guardes credenciales SMTP en Git ni en el servicio estático.
 
-Esta configuración es solo para demostración: los servicios web gratuitos se suspenden tras 15 minutos sin tráfico y la base de datos PostgreSQL gratuita expira a los 30 días; el límite gratuito de almacenamiento de la base es 1 GB. No almacenes información real de clientes ni pedidos. Para producción, cambia a una base persistente de pago, configura un dominio y credenciales de correo y Wompi Sandbox/producción de forma segura, y provisiona el acceso administrativo con un procedimiento verificado.
+Esta configuración es solo para demostración: los servicios web gratuitos se suspenden tras 15 minutos sin tráfico y la base de datos PostgreSQL gratuita expira a los 30 días; el límite gratuito de almacenamiento de la base es 1 GB. No almacenes información real de clientes ni pedidos. Para producción, cambia a una base persistente de pago, configura un dominio y credenciales de correo y Mercado Pago Sandbox/producción de forma segura, y provisiona el acceso administrativo con un procedimiento verificado.
 
 ## Verificaciones
 
