@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import CatalogImage from "../components/catalog/CatalogImage";
 import useAuth from "../context/useAuth";
 import useCart from "../context/useCart";
@@ -58,6 +58,7 @@ function createRequestKey() {
 }
 
 function CheckoutForm({ user, token }) {
+  const navigate = useNavigate();
   const {
     items,
     serviceRequests,
@@ -180,6 +181,13 @@ function CheckoutForm({ user, token }) {
         ],
       }, token);
       clearCart();
+      if (!checkout.checkout_fields) {
+        const simulatorUrl = new URL(checkout.checkout_url, window.location.origin);
+        if (simulatorUrl.origin === window.location.origin) {
+          navigate(`${simulatorUrl.pathname}${simulatorUrl.search}${simulatorUrl.hash}`);
+          return;
+        }
+      }
       const gateway = document.createElement("form");
       gateway.method = "POST";
       gateway.action = checkout.checkout_url;
