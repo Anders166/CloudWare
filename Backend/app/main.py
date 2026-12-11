@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +12,7 @@ from .database import (
     ensure_payment_order_schema,
     ensure_role_permission_foreign_key,
 )
-from .models import Cliente, Permiso, Rol, RolPermiso, Usuario
+from .models import Cliente, Permiso, Producto, Rol, RolPermiso, Usuario
 from .permissions import PERMISSIONS
 from .routes import admin, auth, catalogs, chatbot, orders, payments, usuarios
 
@@ -75,10 +76,32 @@ def ensure_customer_profiles() -> None:
         db.commit()
 
 
+def ensure_demo_catalog() -> None:
+    if os.getenv("DEMO_CATALOG_SEED", "false").strip().casefold() not in {"1", "true", "yes"}:
+        return
+    with SessionLocal() as db:
+        if db.query(Producto).filter(Producto.codigo == "DEMO-RAM-001").first() is None:
+            db.add(
+                Producto(
+                    codigo="DEMO-RAM-001",
+                    nombre="Memoria RAM de prueba",
+                    descripcion="Producto ficticio para validar el simulador de pago.",
+                    categoria="Software",
+                    caracteristicas="Demostración local\nNo representa un producto real",
+                    precio=Decimal("125000.00"),
+                    moneda="COP",
+                    existencias=10,
+                    estado="activo",
+                )
+            )
+            db.commit()
+
+
 ensure_permission_catalog()
 ensure_role_permission_foreign_key()
 ensure_default_roles()
 ensure_customer_profiles()
+ensure_demo_catalog()
 
 app= FastAPI(
     title="API proyecto React",
