@@ -16,9 +16,21 @@ export function fetchCustomerOrders(token, offset = 0, limit = 20) {
   });
 }
 
-export function fetchPaymentStatus(reference, transactionId) {
-  const query = transactionId
-    ? `?${new URLSearchParams({ transaction_id: transactionId })}`
+export function fetchPaymentStatus(reference, options = {}) {
+  const params = {};
+  if (typeof options === "string") params.transaction_id = options;
+  else Object.entries(options).forEach(([key, value]) => {
+    if (value) params[key] = value;
+  });
+  const query = Object.keys(params).length
+    ? `?${new URLSearchParams(params)}`
     : "";
   return apiRequest(`/payments/${encodeURIComponent(reference)}${query}`);
+}
+
+export function simulatePayment(reference, statusResult) {
+  const query = new URLSearchParams({ status_result: statusResult });
+  return apiRequest(`/payments/simulator/${encodeURIComponent(reference)}?${query}`, {
+    method: "POST",
+  });
 }

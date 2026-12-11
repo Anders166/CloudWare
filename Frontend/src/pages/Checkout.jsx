@@ -180,7 +180,18 @@ function CheckoutForm({ user, token }) {
         ],
       }, token);
       clearCart();
-      window.location.assign(checkout.checkout_url);
+      const gateway = document.createElement("form");
+      gateway.method = "POST";
+      gateway.action = checkout.checkout_url;
+      for (const [name, value] of Object.entries(checkout.checkout_fields || {})) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = String(value);
+        gateway.appendChild(input);
+      }
+      document.body.appendChild(gateway);
+      gateway.submit();
     } catch (error) {
       setNotice({ type: "error", message: error.message });
       setCreatingPayment(false);
@@ -412,7 +423,7 @@ function CheckoutForm({ user, token }) {
               disabled={creatingPayment}
               onClick={startPayment}
             >
-            {creatingPayment ? "Preparando pago seguro..." : "Pagar con Mercado Pago"}
+            {creatingPayment ? "Preparando pago seguro..." : "Pagar (modo prueba)"}
             </button>
           )}
           {checkoutReady && !paymentEligible && (
@@ -425,7 +436,7 @@ function CheckoutForm({ user, token }) {
           )}
           <p className="mt-4 text-xs leading-5 text-slate-500">
             {paymentEligible
-              ? "El pago se procesa de forma segura en Mercado Pago. La confirmación final se verifica con el backend."
+              ? "En desarrollo usarás el simulador local. No se realizan cargos ni se envían datos a pasarelas reales."
               : "El pago en línea requiere un total definido en COP y no incluye costos de entrega pendientes. Solicita una cotización para estos elementos."}
           </p>
         </aside>

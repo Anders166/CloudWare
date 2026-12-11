@@ -78,30 +78,30 @@ Autenticación: `POST /auth/login`, `POST /auth/register`, `POST /auth/recover-p
 
 El rol `administrador` se crea automáticamente y recibe todos los permisos. Para asignarlo a una cuenta, registra primero la cuenta y configura `ADMIN_EMAIL` con su correo en el entorno del Backend. El rol se asigna al iniciar sesión; protege esta variable y limita su valor a una cuenta de confianza.
 
-## Pagos electrónicos con Mercado Pago
+## Pagos electrónicos con PayU
 
-La integración usa **Mercado Pago Checkout Pro** y empieza en Sandbox (`MERCADO_PAGO_ENVIRONMENT=test`). El backend crea una referencia única, calcula el monto con los precios actuales del catálogo, guarda el pedido pendiente y solicita una preferencia de pago a Mercado Pago. El navegador recibe únicamente la URL de Checkout; el access token permanece en el backend.
+La integración usa **PayU Checkout Web** y empieza en Sandbox (`PAYU_ENVIRONMENT=test`). El backend crea una referencia única, calcula el monto con los precios actuales del catálogo y firma los campos de integridad con `PAYU_API_KEY`. El navegador recibe una URL y campos ocultos de PayU; nunca recibe la llave privada.
 
 Para habilitar pruebas:
 
-1. Crea o inicia sesión en una cuenta de Mercado Pago y crea una aplicación de pruebas desde el panel de desarrolladores.
-2. Copia el access token Sandbox a `Backend/.env` como `MERCADO_PAGO_ACCESS_TOKEN`.
-3. Configura `MERCADO_PAGO_ENVIRONMENT=test`, `FRONTEND_BASE_URL=http://localhost:5173` y opcionalmente `MERCADO_PAGO_WEBHOOK_SECRET`.
-4. Para recibir webhooks localmente usa una URL HTTPS pública y configura `MERCADO_PAGO_NOTIFICATION_URL=https://<dominio-publico>/payments/webhook`. También debes registrar ese endpoint en la aplicación de Mercado Pago.
+1. Obtén las credenciales Sandbox de tu comercio desde el panel de PayU.
+2. Define `PAYU_MERCHANT_ID`, `PAYU_ACCOUNT_ID` y `PAYU_API_KEY` en `Backend/.env` con valores vacíos en el repositorio.
+3. Configura `PAYU_ENVIRONMENT=test`, `FRONTEND_BASE_URL=http://localhost:5173` y opcionalmente `PAYU_CONFIRMATION_URL`.
+4. Para recibir confirmaciones usa una URL HTTPS pública y configura `PAYU_CONFIRMATION_URL=https://<dominio-publico>/payments/webhook` en PayU.
 5. Reinicia FastAPI y abre `/checkout`. La aplicación solo habilita el pago en línea si el pedido tiene precios definidos, moneda COP y no tiene costos de envío pendientes.
 
 | Operación | Endpoint | Comportamiento |
 |---|---|---|
 | Crear pago | `POST /payments/checkout` | Recibe datos de contacto y referencias de catálogo; el servidor valida estado, existencias, precio y moneda, guarda el pedido y responde con `checkout_url`. |
 | Detalle de pedido del cliente | `GET /payments/my-orders/{reference}` | Requiere autenticación y solo responde si el pedido pertenece al usuario de la sesión. |
-| Consultar estado | `GET /payments/{reference}?transaction_id={id}` | Consulta el pago a Mercado Pago desde el servidor y contrasta referencia, monto y moneda antes de cambiar el estado local. |
-| Recibir eventos | `POST /payments/webhook` | Valida el evento, consulta el pago a la API y opcionalmente verifica la firma configurada en `MERCADO_PAGO_WEBHOOK_SECRET`. |
+| Consultar estado | `GET /payments/{reference}` | Contrasta el estado local y, cuando recibe el retorno firmado de PayU, valida su firma, referencia, monto y moneda. |
+| Recibir confirmaciones | `POST /payments/webhook` | Valida la firma MD5 de integridad de PayU y actualiza el pedido por server-to-server. |
 
-Los estados guardados son `pendiente`, `aprobada`, `rechazada` y `cancelada`, derivados de los estados Mercado Pago `pending`, `approved`, `rejected` y otros estados terminales. La página `/pago/resultado` consulta el estado confirmado al backend. El inventario se descuenta una sola vez cuando el pago se aprueba; si las existencias ya no alcanzan, el pago permanece aprobado y la orden se marca para revisión manual. Los pedidos guardan una copia de sus ítems y precios para conservar el detalle transaccional. No se almacenan números de tarjeta, códigos de seguridad ni datos de autenticación del medio de pago.
+Los estados guardados son `pendiente`, `aprobada`, `rechazada` y `cancelada`, derivados de los estados PayU 4, 6, 5, 7 y 12. La confirmación y el inventario se procesan únicamente con resultados validados por el backend. La página `/pago/resultado` no modifica el pago por sí sola. Los pedidos guardan una copia de sus ítems y precios para conservar el detalle transaccional. No se almacenan números de tarjeta, códigos de seguridad ni datos de autenticación del medio de pago.
 
-La cuenta Sandbox y sus credenciales deben ser proporcionadas por el responsable del comercio; esta integración no crea una cuenta ni activa pagos reales. Antes de pasar a producción, usa el access token de producción, HTTPS en el frontend y el webhook, configura la URL de notificaciones de Producción y realiza pruebas aprobadas por el comercio.
+La cuenta Sandbox y sus credenciales deben ser proporcionadas por el responsable del comercio; esta integración no crea una cuenta ni activa pagos reales. Antes de producción, cambia `PAYU_ENVIRONMENT=production`, usa HTTPS en frontend y confirmación, reemplaza las credenciales por las de producción y realiza pruebas aprobadas por el comercio.
 
-Documentación oficial: [Checkout Pro](https://www.mercadopago.com.co/developers/es/docs/checkout-pro/landing), [credenciales](https://www.mercadopago.com.co/developers/es/docs/your-integrations/credentials) y [notificaciones](https://www.mercadopago.com.co/developers/es/docs/your-integrations/notifications/notification).
+Documentación oficial de PayU: [Checkout Web](https://developers.payulatam.com/latam/es/docs/integrations/webcheckout-integration.html), [firmas de integridad](https://developers.payulatam.com/latam/es/docs/integrations/webcheckout-integration/signature.html) y [confirmaciones](https://developers.payulatam.com/latam/es/docs/integrations/webcheckout-integration/confirmation-page.html).
 
 ## Frontend y pruebas
 

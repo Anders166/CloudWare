@@ -5,7 +5,7 @@ import { fetchPaymentStatus } from "../services/paymentService";
 const paymentStates = {
   pendiente: {
     title: "Pago pendiente",
-    message: "Mercado Pago todavía está confirmando el resultado. Puedes actualizar el estado en unos momentos.",
+    message: "El simulador todavía está confirmando el resultado. Puedes actualizar el estado en unos momentos.",
     style: "border-amber-200 bg-amber-50 text-amber-950",
   },
   aprobada: {
@@ -36,7 +36,11 @@ function formatAmount(amountInCents, currency) {
 export default function PaymentResult() {
   const [searchParams] = useSearchParams();
   const reference = searchParams.get("reference") || "";
-  const transactionId = searchParams.get("id") || "";
+  const transactionId = searchParams.get("transactionId") || searchParams.get("transaction_id") || searchParams.get("id") || "";
+  const payuValue = searchParams.get("TX_VALUE") || "";
+  const payuCurrency = searchParams.get("currency") || "";
+  const payuState = searchParams.get("transactionState") || "";
+  const payuSignature = searchParams.get("signature") || "";
   const [payment, setPayment] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -57,7 +61,13 @@ export default function PaymentResult() {
       setLoading(true);
       setError("");
       try {
-        const currentPayment = await fetchPaymentStatus(reference, transactionId);
+        const currentPayment = await fetchPaymentStatus(reference, {
+          transaction_id: transactionId,
+          TX_VALUE: payuValue,
+          currency: payuCurrency,
+          transactionState: payuState,
+          signature: payuSignature,
+        });
         if (!active) return;
         setPayment(currentPayment);
         if (currentPayment.status === "pendiente" && transactionId && attempts < 12) {
@@ -76,7 +86,7 @@ export default function PaymentResult() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [reference, transactionId, refreshKey]);
+  }, [reference, transactionId, payuValue, payuCurrency, payuState, payuSignature, refreshKey]);
 
   const state = paymentStates[payment?.status] || paymentStates.pendiente;
 
@@ -110,7 +120,7 @@ export default function PaymentResult() {
 
         {loading && (
           <p className="mt-5 text-sm font-semibold" role="status">
-            Consultando el estado confirmado por Mercado Pago...
+            Consultando el estado confirmado por el simulador...
           </p>
         )}
 
@@ -133,7 +143,7 @@ export default function PaymentResult() {
           </Link>
         </div>
         <p className="mt-7 text-xs leading-5 opacity-80">
-          El estado se consulta desde el servidor y se contrasta con Mercado Pago; regresar a esta página no modifica el resultado de la transacción.
+          El estado se consulta desde el servidor; regresar a esta página no modifica el resultado de la transacción.
         </p>
       </section>
     </main>

@@ -345,7 +345,7 @@ class PaymentOrder(Base):
     departamento_entrega = Column(String(80), nullable=True)
     items_json = Column(Text, nullable=False)
     environment = Column(String(8), nullable=False)
-    wompi_transaction_id = Column(String(100), nullable=True, unique=True)
+    provider_transaction_id = Column(String(100), nullable=True, unique=True)
     inventory_applied = Column(Boolean, nullable=False, default=False, server_default="0")
     inventory_issue = Column(Boolean, nullable=False, default=False, server_default="0")
     fecha_creacion = Column(TIMESTAMP, nullable=False, server_default=func.current_timestamp())

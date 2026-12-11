@@ -27,8 +27,26 @@ services:
         value: "587"
       - key: SMTP_USE_TLS
         value: "true"
-      - key: MERCADO_PAGO_ENVIRONMENT
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: PAYU_ENVIRONMENT
         value: test
+      - key: PAYU_MERCHANT_ID
+        sync: false
+      - key: PAYU_ACCOUNT_ID
+        sync: false
+      - key: PAYU_API_KEY
+        sync: false
+      - key: PAYU_API_LOGIN
+        sync: false
+      - key: PAYU_CONFIRMATION_URL
+        sync: false
+      - key: PAYMENT_SIMULATOR
+        value: "true"
       - key: SQL_ECHO
         value: "false"
 

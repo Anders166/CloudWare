@@ -33,6 +33,7 @@ import ServiceDetail from "./pages/ServiceDetail";
 import ShoppingCart from "./pages/ShoppingCart";
 import Checkout from "./pages/Checkout";
 import PaymentResult from "./pages/PaymentResult";
+import SimulatorPayment from "./pages/SimulatorPayment";
 
 const App = () => {
   const location = useLocation();
@@ -67,6 +68,7 @@ const App = () => {
         <Route path="/carrito" element={<ShoppingCart />} />
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/pago/resultado" element={<PaymentResult />} />
+        <Route path="/pago/simular" element={<SimulatorPayment />} />
         <Route path="/nosotros" element={<Nosotros />} />
         <Route path="/contacto" element={<Contacto />} />
         <Route path="/login" element={<Login />} />

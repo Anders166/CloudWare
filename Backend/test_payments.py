@@ -24,6 +24,9 @@ from app.routes.payments import (
     PaymentCheckoutRequest,
     apply_transaction_update,
     create_payment_checkout,
+    payu_signature,
+    verify_payu_integrity,
+    load_payu_settings,
 )
 
 
@@ -40,16 +43,22 @@ class PaymentIntegrationTests(unittest.TestCase):
         self.environment = patch.dict(
             os.environ,
             {
-                "MERCADO_PAGO_ENVIRONMENT": "test",
-                "MERCADO_PAGO_ACCESS_TOKEN": "TEST-access-token",
-                "MERCADO_PAGO_WEBHOOK_SECRET": "",
+                "PAYU_ENVIRONMENT": "test",
+                "PAYU_MERCHANT_ID": "123456",
+                "PAYU_ACCOUNT_ID": "654321",
+                "PAYU_API_KEY": "test-api-key",
                 "FRONTEND_BASE_URL": "http://localhost:5173",
+                "PAYMENT_SIMULATOR": "false",
+                "ENVIRONMENT": "development",
             },
         )
         self.environment.start()
         self.checkout_mock = patch(
-            "app.routes.payments.build_mercado_pago_checkout",
-            return_value="https://www.mercadopago.com.co/checkout/v1/redirect",
+            "app.routes.payments.build_payu_checkout",
+            return_value={
+                "checkout_url": "https://sandbox.checkout.payulatam.com/ppp-web-gateway",
+                "checkout_fields": {"referenceCode": "test-reference"},
+            },
         )
         self.checkout_mock.start()
 
@@ -102,7 +111,7 @@ class PaymentIntegrationTests(unittest.TestCase):
         self.assertEqual(result["amount_in_cents"], 25000000)
         self.assertEqual(result["currency"], "COP")
         self.assertEqual(result["status"], "pendiente")
-        self.assertEqual(result["checkout_url"], "https://www.mercadopago.com.co/checkout/v1/redirect")
+        self.assertEqual(result["checkout_url"], "https://sandbox.checkout.payulatam.com/ppp-web-gateway")
         self.assertEqual(self.session.query(PaymentOrder).count(), 1)
         detail = self.session.query(OrderDetail).one()
         payment = self.session.query(Payment).one()
@@ -221,6 +230,33 @@ class PaymentIntegrationTests(unittest.TestCase):
                 }
             )
 
+    def test_simulator_checkout_and_approved_payment(self):
+        product = self.create_product()
+        with patch.dict(
+            os.environ,
+            {"PAYMENT_SIMULATOR": "true", "ENVIRONMENT": "development", "FRONTEND_BASE_URL": "http://127.0.0.1:5173"},
+        ):
+            result = create_payment_checkout(
+                self.create_payload("product", product.id_producto),
+                self.session,
+            )
+            self.assertIn("/pago/simular?reference=", result["checkout_url"])
+            order = self.session.query(PaymentOrder).one()
+            payment = apply_transaction_update(
+                self.session,
+                order,
+                {
+                    "id": f"sim-{order.reference}-aprobada",
+                    "reference": order.reference,
+                    "amount_in_cents": order.amount_in_cents,
+                    "currency": "COP",
+                    "status": "4",
+                },
+            )
+            self.session.refresh(product)
+            self.assertEqual(payment.status, "aprobada")
+            self.assertEqual(product.existencias, 4)
+
     def test_checkout_rejects_unavailable_unpriced_and_non_cop_items(self):
         product = self.create_product(existencias=0)
         with self.assertRaises(HTTPException) as unavailable:
@@ -287,7 +323,7 @@ class PaymentIntegrationTests(unittest.TestCase):
         transaction = {
             "id": "test-transaction-123",
             "reference": order.reference,
-            "status": "approved",
+            "status": "4",
             "amount_in_cents": order.amount_in_cents,
             "currency": order.currency,
         }
@@ -310,6 +346,25 @@ class PaymentIntegrationTests(unittest.TestCase):
         self.assertEqual(self.session.query(PaymentTransaction).count(), 1)
         self.assertEqual(product.existencias, 3)
 
+    def test_payu_integrity_signature_is_verified(self):
+        settings = load_payu_settings(require={"merchant_id", "api_key"})
+        signature = payu_signature(
+            "test-api-key", "123456", "cw_integrity_reference",
+            "125000.00", "COP", "4",
+        )
+        self.assertTrue(
+            verify_payu_integrity(
+                settings, "cw_integrity_reference", "125000.00",
+                "COP", "4", signature,
+            )
+        )
+        self.assertFalse(
+            verify_payu_integrity(
+                settings, "cw_integrity_reference", "125001.00",
+                "COP", "4", signature,
+            )
+        )
+
     def test_approved_payment_requires_matching_amount_and_reference(self):
         order = PaymentOrder(
             reference="cw_012345678901234567890123456789",
@@ -330,7 +385,7 @@ class PaymentIntegrationTests(unittest.TestCase):
         transaction = {
             "id": "test-transaction-123",
             "reference": order.reference,
-            "status": "approved",
+            "status": "4",
             "amount_in_cents": 1,
             "currency": "COP",
         }

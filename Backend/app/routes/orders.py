@@ -77,7 +77,7 @@ def serialize_admin_order(order: PaymentOrder) -> dict[str, Any]:
             "city": order.ciudad_entrega,
             "department": order.departamento_entrega,
         },
-        "transaction_id": order.wompi_transaction_id,
+        "transaction_id": order.provider_transaction_id,
         "environment": order.environment,
     }
 

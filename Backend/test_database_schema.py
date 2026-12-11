@@ -512,7 +512,7 @@ class DatabaseSchemaTests(unittest.TestCase):
                     customer_phone VARCHAR(30) NOT NULL,
                     items_json TEXT NOT NULL,
                     environment VARCHAR(8) NOT NULL,
-                    wompi_transaction_id VARCHAR(100),
+                    provider_transaction_id VARCHAR(100),
                     inventory_applied BOOLEAN NOT NULL DEFAULT 0,
                     inventory_issue BOOLEAN NOT NULL DEFAULT 0,
                     fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -525,7 +525,7 @@ class DatabaseSchemaTests(unittest.TestCase):
                 INSERT INTO payment_orders (
                     id_payment_order, reference, idempotency_key, request_fingerprint,
                     amount_in_cents, currency, status, customer_name, customer_email,
-                    customer_phone, items_json, environment, wompi_transaction_id
+                    customer_phone, items_json, environment, provider_transaction_id
                 ) VALUES (
                     1, 'cw_legacy_order_reference_12345', 'legacy_request_key_12345',
                     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
@@ -580,7 +580,7 @@ class DatabaseSchemaTests(unittest.TestCase):
                 detail,
                 ("product", 99, None, "Producto heredado", 1, 250000, 250000),
             )
-            self.assertEqual(payment, ("wompi", "aprobada", 250000, "COP"))
+            self.assertEqual(payment, ("payu", "aprobada", 250000, "COP"))
             self.assertIn("id_direccion", payment_order_columns)
             self.assertTrue(any(foreign_key[2] == "direcciones" for foreign_key in foreign_keys))
             self.assertEqual(

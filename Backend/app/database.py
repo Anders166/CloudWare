@@ -293,6 +293,16 @@ def ensure_ecommerce_schema(target_engine=None) -> None:
     order_columns = {
         column["name"] for column in inspect(target_engine).get_columns("payment_orders")
     }
+    if "provider_transaction_id" not in order_columns:
+        with target_engine.begin() as connection:
+            connection.exec_driver_sql(
+                "ALTER TABLE payment_orders ADD COLUMN provider_transaction_id VARCHAR(100)"
+            )
+            if "wompi_transaction_id" in order_columns:
+                connection.exec_driver_sql(
+                    "UPDATE payment_orders SET provider_transaction_id = wompi_transaction_id "
+                    "WHERE provider_transaction_id IS NULL"
+                )
     additions = {
         "direccion_entrega": "VARCHAR(200)",
         "ciudad_entrega": "VARCHAR(80)",
@@ -374,11 +384,11 @@ def ensure_ecommerce_schema(target_engine=None) -> None:
             ),
         )
         missing_transaction = and_(
-            orders.c.wompi_transaction_id.is_not(None),
+            orders.c.provider_transaction_id.is_not(None),
             ~exists(
                 select(transactions.c.id_payment_transaction).where(
                     transactions.c.provider_transaction_id
-                    == orders.c.wompi_transaction_id
+                    == orders.c.provider_transaction_id
                 )
             ),
         )
@@ -390,7 +400,7 @@ def ensure_ecommerce_schema(target_engine=None) -> None:
                 orders.c.amount_in_cents,
                 orders.c.currency,
                 orders.c.status,
-                orders.c.wompi_transaction_id,
+                orders.c.provider_transaction_id,
                 orders.c.items_json,
             ).where(or_(missing_payment, missing_details, missing_transaction))
         ).mappings()
@@ -476,7 +486,7 @@ def ensure_ecommerce_schema(target_engine=None) -> None:
                 connection.execute(
                     insert(payments).values(
                         id_payment_order=order["id_payment_order"],
-                        provider="wompi",
+                        provider="payu",
                         idempotency_key=order["idempotency_key"],
                         amount_in_cents=order["amount_in_cents"],
                         currency=order["currency"],
@@ -486,11 +496,11 @@ def ensure_ecommerce_schema(target_engine=None) -> None:
                 payment_id = connection.execute(
                     select(payments.c.id_payment).where(
                         payments.c.id_payment_order == order["id_payment_order"],
-                        payments.c.provider == "wompi",
+                        payments.c.provider == "payu",
                     )
                 ).scalar_one()
 
-            provider_transaction_id = order["wompi_transaction_id"]
+            provider_transaction_id = order["provider_transaction_id"]
             if provider_transaction_id:
                 existing_transaction = connection.execute(
                     select(
@@ -512,7 +522,7 @@ def ensure_ecommerce_schema(target_engine=None) -> None:
                     )
                 elif existing_transaction.id_payment != payment_id:
                     raise RuntimeError(
-                        "Una transacción Wompi aparece asociada a más de un pedido."
+                        "Una transacción PayU aparece asociada a más de un pedido."
                     )
 
 
