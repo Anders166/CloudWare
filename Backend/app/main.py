@@ -100,6 +100,7 @@ cors_origins = [
     ).split(",")
     if origin.strip()
 ]
+cors_origins.append("https://cloudware-anders166-20261208-web.onrender.com")
 cors_origins = [
     origin
     if origin.startswith(("http://", "https://"))
