@@ -47,6 +47,8 @@ services:
         sync: false
       - key: PAYMENT_SIMULATOR
         value: "true"
+      - key: PASSWORD_RECOVERY_SIMULATOR
+        value: "true"
       - key: SQL_ECHO
         value: "false"
 

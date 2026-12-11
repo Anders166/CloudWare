@@ -49,6 +49,11 @@ logger = logging.getLogger(__name__)
 PASSWORD_RESET_TOKEN_MINUTES = 30
 
 
+def password_recovery_simulator_enabled() -> bool:
+    value = os.getenv("PASSWORD_RECOVERY_SIMULATOR", "false").strip().casefold()
+    return value in {"1", "true", "yes"}
+
+
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=150)
     password: str = Field(min_length=8, max_length=72)
@@ -236,9 +241,12 @@ def recover_password(
     payload: PasswordRecoveryRequest,
     db: Session = Depends(get_db),
 ):
+    simulator_enabled = password_recovery_simulator_enabled()
+    smtp_settings = None
     try:
-        smtp_settings = get_smtp_settings()
         frontend_base_url = get_frontend_base_url()
+        if not simulator_enabled:
+            smtp_settings = get_smtp_settings()
     except EmailConfigurationError as error:
         logger.warning("Configuración de recuperación inválida: %s", error)
         raise HTTPException(
@@ -256,7 +264,7 @@ def recover_password(
             PasswordResetToken.id_usuario == user.id_usuario,
             PasswordResetToken.created_at > now - timedelta(seconds=60),
         ).first()
-        if recent_token is not None:
+        if recent_token is not None and not simulator_enabled:
             return {
                 "message": (
                     "Si el correo corresponde a una cuenta activa, recibirás instrucciones "
@@ -276,6 +284,21 @@ def recover_password(
         db.refresh(token)
 
         reset_link = f"{frontend_base_url}/restablecer-contrasena#token={raw_token}"
+        if simulator_enabled:
+            db.query(PasswordResetToken).filter(
+                PasswordResetToken.id_usuario == user.id_usuario,
+                PasswordResetToken.id != token.id,
+                PasswordResetToken.used_at.is_(None),
+            ).update({"used_at": now}, synchronize_session=False)
+            db.commit()
+            return {
+                "message": (
+                    "Modo demostración: usa el enlace siguiente para restablecer "
+                    "la contraseña."
+                ),
+                "simulated": True,
+                "reset_link": reset_link,
+            }
         try:
             send_password_recovery_email(smtp_settings, user.email, reset_link)
         except (OSError, smtplib.SMTPException):

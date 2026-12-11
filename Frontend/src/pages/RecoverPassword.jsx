@@ -24,6 +24,7 @@ const RecoverPassword = () => {
       setFeedback({
         type: "success",
         message: result.message || "Si el correo corresponde a una cuenta, recibirás instrucciones para recuperar tu contraseña.",
+        resetLink: result.reset_link || "",
       });
     } catch (error) {
       setFeedback({ type: "error", message: error.message });
@@ -57,6 +58,14 @@ const RecoverPassword = () => {
           aria-live="polite"
         >
           {feedback.message}
+          {feedback.resetLink && (
+            <a
+              className="mt-3 block font-bold underline"
+              href={feedback.resetLink}
+            >
+              Abrir enlace de recuperación de prueba
+            </a>
+          )}
         </div>
       )}
 

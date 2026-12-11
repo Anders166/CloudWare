@@ -59,6 +59,13 @@ class PasswordRecoveryTests(unittest.TestCase):
         )
         self.frontend_base_url.start()
         self.addCleanup(self.frontend_base_url.stop)
+        self.recovery_mode = patch.dict(
+            os.environ,
+            {"PASSWORD_RECOVERY_SIMULATOR": "false"},
+            clear=False,
+        )
+        self.recovery_mode.start()
+        self.addCleanup(self.recovery_mode.stop)
 
     def tearDown(self):
         self.session.close()
@@ -131,6 +138,27 @@ class PasswordRecoveryTests(unittest.TestCase):
         )
         self.assertNotEqual(stored_token.token_hash, raw_token)
         self.assertTrue(reset_link.startswith("https://cloudware.example.com/"))
+
+    @patch("app.routes.auth.get_smtp_settings")
+    def test_recovery_simulator_returns_reset_link_without_smtp(
+        self,
+        get_smtp_settings,
+    ):
+        with patch.dict(
+            os.environ,
+            {"PASSWORD_RECOVERY_SIMULATOR": "true"},
+            clear=False,
+        ):
+            result = recover_password(
+                PasswordRecoveryRequest(email=self.user.email),
+                self.session,
+            )
+
+        self.assertTrue(result["simulated"])
+        self.assertIn("/restablecer-contrasena#token=", result["reset_link"])
+        get_smtp_settings.assert_not_called()
+        stored_token = self.session.query(PasswordResetToken).one()
+        self.assertIsNone(stored_token.used_at)
 
     @patch("app.routes.auth.send_password_recovery_email")
     @patch("app.routes.auth.get_smtp_settings")
