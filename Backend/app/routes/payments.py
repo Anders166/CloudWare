@@ -113,8 +113,7 @@ class PayUSettings:
 
 def simulator_enabled() -> bool:
     value = os.getenv("PAYMENT_SIMULATOR", "false").strip().casefold()
-    environment = os.getenv("ENVIRONMENT", "development").strip().casefold()
-    return value in {"1", "true", "yes"} and environment != "production"
+    return value in {"1", "true", "yes"}
 
 
 def load_payu_settings(*, require: set[str]) -> PayUSettings:
